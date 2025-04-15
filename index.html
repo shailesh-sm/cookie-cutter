@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cookie Manager</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1><i class="fas fa-cookie-bite"></i>Cookie Snatcher</h1>
+      <div class="search-container">
+        <i class="fas fa-search search-icon"></i>
+        <input type="text" id="search-input" placeholder="Search cookies...">
+        <button id="clear-search" style="display: none;">×</button>
+      </div>
+       <div class="global-actions">
+           <button id="add-cookie-btn" class="action-btn" title="Add New Cookie"><i class="fas fa-plus"></i> Add</button>
+           <button id="import-cookies-btn" class="action-btn" title="Import Cookies from JSON"><i class="fas fa-upload"></i> Import</button>
+           <details class="action-dropdown">
+               <summary class="action-btn"><i class="fas fa-download"></i> Export</summary>
+               <div class="dropdown-content">
+                   <button id="export-all-btn">All Cookies</button>
+                   <button id="export-filtered-btn">Filtered Cookies</button>
+                   <button id="export-domain-btn">Current Domain Cookies</button>
+               </div>
+           </details>
+           <details class="action-dropdown">
+               <summary class="action-btn"><i class="fas fa-trash-alt"></i> Bulk Delete</summary>
+               <div class="dropdown-content">
+                   <button id="delete-filtered-btn">Delete All Filtered</button>
+                   <button id="delete-session-filtered-btn">Delete Filtered Session</button>
+                   <button id="delete-nonpinned-filtered-btn">Delete Filtered Non-Pinned</button>
+               </div>
+           </details>
+       </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="current-domain-tab">Current Domain</button>
+      <button class="tab-btn" id="all-domains-tab">All Domains</button>
+      </div>
+
+    <div class="info-bar" id="info-bar">
+      <div>
+        <span id="info-title">Loading...</span>
+        <span id="cookie-count">(0 cookies)</span>
+      </div>
+      <div id="search-results-info"></div>
+    </div>
+
+    <div class="tab-content active" id="current-domain-content">
+      <div class="cookies-container" id="current-domain-cookies">
+        <div class="loading">Loading cookies...</div>
+      </div>
+      <div class="pagination" id="current-domain-pagination">
+        </div>
+    </div>
+
+    <div class="tab-content" id="all-domains-content">
+      <div class="cookies-container" id="all-domains-cookies">
+        <div class="loading">Loading cookies...</div>
+      </div>
+      <div class="pagination" id="all-domains-pagination">
+        </div>
+    </div>
+  </div>
+
+  <div id="cookie-edit-modal" class="modal" style="display: none;">
+      <div class="modal-content">
+          <span class="close-btn" id="close-cookie-modal">&times;</span>
+          <h2 id="cookie-modal-title">Edit Cookie</h2>
+          <form id="cookie-form">
+              <input type="hidden" id="cookie-form-original-name">
+              <input type="hidden" id="cookie-form-original-domain">
+              <input type="hidden" id="cookie-form-original-path">
+              <input type="hidden" id="cookie-form-storeId">
+
+              <div class="form-group">
+                  <label for="cookie-form-name">Name:</label>
+                  <input type="text" id="cookie-form-name" required>
+              </div>
+              <div class="form-group">
+                  <label for="cookie-form-value">Value:</label>
+                  <textarea id="cookie-form-value" rows="3" required></textarea>
+              </div>
+              <div class="form-group">
+                  <label for="cookie-form-domain">Domain:</label>
+                  <input type="text" id="cookie-form-domain">
+              </div>
+              <div class="form-group">
+                  <label for="cookie-form-path">Path:</label>
+                  <input type="text" id="cookie-form-path" value="/">
+              </div>
+              <div class="form-group">
+                  <label for="cookie-form-expirationDate">Expiration (local time, empty=session):</label>
+                  <input type="datetime-local" id="cookie-form-expirationDate">
+              </div>
+              <div class="form-group flags-group">
+                  <label><input type="checkbox" id="cookie-form-secure"> Secure</label>
+                  <label><input type="checkbox" id="cookie-form-httpOnly"> HttpOnly</label>
+              </div>
+               <div class="form-group">
+                  <label for="cookie-form-sameSite">SameSite:</label>
+                   <select id="cookie-form-sameSite">
+                       <option value="no_restriction">None</option>
+                       <option value="lax" selected>Lax</option>
+                       <option value="strict">Strict</option>
+                   </select>
+              </div>
+              <div id="cookie-form-error" class="error-message"></div>
+              <div class="form-actions">
+                  <button type="button" id="cancel-cookie-modal-btn" class="btn secondary-btn">Cancel</button>
+                  <button type="submit" id="save-cookie-modal-btn" class="btn primary-btn">Save Cookie</button>
+              </div>
+          </form>
+      </div>
+  </div>
+
+  <div id="import-modal" class="modal" style="display: none;">
+       <div class="modal-content">
+           <span class="close-btn" id="close-import-modal">&times;</span>
+           <h2>Import Cookies</h2>
+           <p>Paste JSON array of cookie objects below:</p>
+           <textarea id="import-json-area" rows="10" placeholder='[{"name": "myCookie", "value": "myValue", "domain": ".example.com", ...}]'></textarea>
+           <div id="import-error" class="error-message"></div>
+           <div class="form-actions">
+               <button type="button" id="cancel-import-modal-btn" class="btn secondary-btn">Cancel</button>
+               <button type="button" id="import-confirm-btn" class="btn primary-btn">Import Cookies</button>
+           </div>
+       </div>
+   </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

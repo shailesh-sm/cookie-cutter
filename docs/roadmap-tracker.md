@@ -21,7 +21,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Verify no regression in cookie CRUD and import/export.
 
 ## Milestone 4: Safe Destructive Ops
-- [ ] Add bulk delete dry-run summary modal.
+- [x] Add bulk delete dry-run summary modal.
 - [ ] Add typed confirmation for high-impact actions.
 - [ ] Implement snapshot/restore path.
 - [ ] Add tests for snapshot creation/apply/rollback.

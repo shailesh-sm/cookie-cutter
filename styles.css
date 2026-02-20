@@ -750,6 +750,37 @@ html, body {
       height: 150px; /* More space for JSON */
   }
 
+  .preview-meta {
+    font-size: 12px;
+    color: var(--text-color-light);
+    margin-bottom: 12px;
+    line-height: 1.6;
+  }
+
+  .preview-list {
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    background-color: var(--ds-color-neutral-0);
+  }
+
+  .preview-list li {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 12px;
+    color: var(--text-color);
+    font-family: 'Consolas', 'Monaco', monospace;
+    word-break: break-all;
+  }
+
+  .preview-list li:last-child {
+    border-bottom: none;
+  }
+
   /* Copied Message */
   .copied-message {
     position: fixed;

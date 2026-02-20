@@ -168,6 +168,21 @@
       </div>
   </div>
 
+  <div id="bulk-delete-modal" class="modal" style="display: none;">
+      <div class="modal-content">
+          <span class="close-btn" id="close-bulk-delete-modal">&times;</span>
+          <h2 id="bulk-delete-modal-title">Bulk Delete Preview</h2>
+          <p id="bulk-delete-summary">Previewing impacted cookies...</p>
+          <div id="bulk-delete-preview-meta" class="preview-meta"></div>
+          <ul id="bulk-delete-preview-list" class="preview-list"></ul>
+          <div id="bulk-delete-error" class="error-message"></div>
+          <div class="form-actions">
+              <button type="button" id="cancel-bulk-delete-btn" class="btn secondary-btn">Cancel</button>
+              <button type="button" id="confirm-bulk-delete-btn" class="btn primary-btn">Delete Cookies</button>
+          </div>
+      </div>
+  </div>
+
   <script type="module" src="script.js"></script>
 </body>
 </html>

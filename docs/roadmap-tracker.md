@@ -28,7 +28,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 
 ## Milestone 5: Profiles + Diffs
 - [x] Implement profile model and persistence.
-- [ ] Add profile diff engine and UI rendering.
+- [x] Add profile diff engine and UI rendering.
 - [ ] Add versioned schema handling for profile import/export.
 - [ ] Add tests for diff and schema migration utilities.
 

@@ -664,7 +664,8 @@ html, body {
   #storage-form input[type="text"],
   #storage-form textarea,
   #import-modal textarea,
-  #bulk-delete-modal input[type="text"] {
+  #bulk-delete-modal input[type="text"],
+  #profile-diff-modal select {
     width: 100%;
     padding: 10px;
     border: 1px solid var(--border-color);
@@ -681,7 +682,8 @@ html, body {
   #storage-form input[type="text"]:focus,
   #storage-form textarea:focus,
   #import-modal textarea:focus,
-  #bulk-delete-modal input[type="text"]:focus {
+  #bulk-delete-modal input[type="text"]:focus,
+  #profile-diff-modal select:focus {
       border-color: var(--primary-color);
       box-shadow: 0 0 0 3px rgba(74, 85, 229, 0.1);
       outline: none;

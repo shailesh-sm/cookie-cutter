@@ -38,6 +38,13 @@
            <button id="restore-snapshot-btn" class="action-btn" title="Restore Latest Delete Snapshot">
                <i class="fas fa-history"></i> Restore
            </button>
+           <details id="profiles-dropdown" class="action-dropdown">
+               <summary class="action-btn"><i class="fas fa-layer-group"></i> Profiles</summary>
+               <div class="dropdown-content">
+                   <button id="save-profile-btn">Save Current Profile</button>
+                   <button id="compare-profile-btn">Compare Saved Profile</button>
+               </div>
+           </details>
        </div>
     </div>
 
@@ -186,6 +193,23 @@
           <div class="form-actions">
               <button type="button" id="cancel-bulk-delete-btn" class="btn secondary-btn">Cancel</button>
               <button type="button" id="confirm-bulk-delete-btn" class="btn primary-btn">Delete Cookies</button>
+          </div>
+      </div>
+  </div>
+
+  <div id="profile-diff-modal" class="modal" style="display: none;">
+      <div class="modal-content">
+          <span class="close-btn" id="close-profile-diff-modal">&times;</span>
+          <h2>Profile Diff</h2>
+          <div class="form-group">
+              <label for="profile-select">Saved Profile</label>
+              <select id="profile-select"></select>
+          </div>
+          <div id="profile-diff-summary" class="preview-meta"></div>
+          <ul id="profile-diff-list" class="preview-list"></ul>
+          <div id="profile-diff-error" class="error-message"></div>
+          <div class="form-actions">
+              <button type="button" id="close-profile-diff-btn" class="btn secondary-btn">Close</button>
           </div>
       </div>
   </div>

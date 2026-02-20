@@ -46,6 +46,12 @@ import {
     loadDeleteSnapshot,
     saveDeleteSnapshot
 } from './app/delete-snapshot.js';
+import {
+    createProfileRecord,
+    loadProfileRecords,
+    upsertProfileRecord
+} from './app/profile-store.js';
+import { diffProfileState } from './app/profile-diff.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -79,6 +85,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const deleteSessionFilteredBtn = document.getElementById('delete-session-filtered-btn');
     const deleteNonPinnedFilteredBtn = document.getElementById('delete-nonpinned-filtered-btn');
     const restoreSnapshotBtn = document.getElementById('restore-snapshot-btn');
+    const saveProfileBtn = document.getElementById('save-profile-btn');
+    const compareProfileBtn = document.getElementById('compare-profile-btn');
+    const profilesDropdown = document.getElementById('profiles-dropdown');
     const exportDropdown = document.getElementById('export-dropdown');
     const bulkDeleteDropdown = document.getElementById('bulk-delete-dropdown');
 
@@ -133,6 +142,15 @@ document.addEventListener('DOMContentLoaded', function() {
     const bulkDeleteConfirmInput = document.getElementById('bulk-delete-confirm-input');
     const bulkDeleteError = document.getElementById('bulk-delete-error');
 
+    // Profile Diff Modal Elements
+    const profileDiffModal = document.getElementById('profile-diff-modal');
+    const closeProfileDiffModalBtn = document.getElementById('close-profile-diff-modal');
+    const closeProfileDiffBtn = document.getElementById('close-profile-diff-btn');
+    const profileSelect = document.getElementById('profile-select');
+    const profileDiffSummary = document.getElementById('profile-diff-summary');
+    const profileDiffList = document.getElementById('profile-diff-list');
+    const profileDiffError = document.getElementById('profile-diff-error');
+
 
     // --- State Variables ---
     let currentDomain = '';
@@ -153,6 +171,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let activeScope = 'cookies';
     let pendingBulkDeletePlan = null;
     let pendingBulkDeletePhrase = '';
+    let profileDiffCurrentState = null;
 
     // --- Initialization ---
     loadPinnedCookies();
@@ -237,6 +256,8 @@ document.addEventListener('DOMContentLoaded', function() {
         handleBulkDelete('nonpinned');
     });
     if(restoreSnapshotBtn) restoreSnapshotBtn.addEventListener('click', handleRestoreSnapshot);
+    if(saveProfileBtn) saveProfileBtn.addEventListener('click', handleSaveProfile);
+    if(compareProfileBtn) compareProfileBtn.addEventListener('click', showProfileDiffModal);
 
     // Cookie Modal
     if(cookieForm) cookieForm.addEventListener('submit', handleSaveCookie);
@@ -253,6 +274,11 @@ document.addEventListener('DOMContentLoaded', function() {
     if(cancelBulkDeleteModalBtn) cancelBulkDeleteModalBtn.addEventListener('click', hideBulkDeleteModal);
     if(confirmBulkDeleteModalBtn) confirmBulkDeleteModalBtn.addEventListener('click', confirmBulkDeleteFromModal);
     if(bulkDeleteConfirmInput) bulkDeleteConfirmInput.addEventListener('input', updateBulkDeleteConfirmState);
+
+    // Profile Diff Modal
+    if(closeProfileDiffModalBtn) closeProfileDiffModalBtn.addEventListener('click', hideProfileDiffModal);
+    if(closeProfileDiffBtn) closeProfileDiffBtn.addEventListener('click', hideProfileDiffModal);
+    if(profileSelect) profileSelect.addEventListener('change', renderSelectedProfileDiff);
 
      // Import Modal
      if(closeImportModalBtn) closeImportModalBtn.addEventListener('click', hideImportModal);
@@ -1035,6 +1061,192 @@ document.addEventListener('DOMContentLoaded', function() {
    function parseDateToUnixSeconds(dateString) {
         return parseDateToUnixSecondsUtil(dateString);
    }
+
+    function loadSavedProfilesSorted() {
+        return loadProfileRecords(localStorage).sort((a, b) => {
+            const dateA = new Date(a.updatedAt).getTime();
+            const dateB = new Date(b.updatedAt).getTime();
+            return dateB - dateA;
+        });
+    }
+
+    async function collectCurrentProfileState() {
+        const profileState = {
+            cookies: [...allCookiesMaster],
+            localStorageEntries: [],
+            sessionStorageEntries: []
+        };
+
+        if (!currentTabId || !canEditCurrentDomain(currentDomain)) {
+            return profileState;
+        }
+
+        try {
+            await ensureStorageBridgeReady(currentTabId);
+            const [localData, sessionData] = await Promise.all([
+                getStorageEntries(currentTabId, STORAGE_AREA.LOCAL),
+                getStorageEntries(currentTabId, STORAGE_AREA.SESSION)
+            ]);
+            profileState.localStorageEntries = normalizeStorageEntries(localData);
+            profileState.sessionStorageEntries = normalizeStorageEntries(sessionData);
+        } catch (error) {
+            console.warn('Storage state unavailable for profile capture:', error);
+        }
+
+        return profileState;
+    }
+
+    async function handleSaveProfile() {
+        if (profilesDropdown) {
+            profilesDropdown.removeAttribute('open');
+        }
+
+        const profileNameInput = prompt('Enter a profile name:');
+        if (profileNameInput === null) return;
+
+        const profileName = profileNameInput.trim();
+        if (!profileName) {
+            showCopiedMessage('Profile name is required.');
+            return;
+        }
+
+        const existingProfile = loadSavedProfilesSorted().find((profile) =>
+            profile.name.toLowerCase() === profileName.toLowerCase()
+        );
+        if (existingProfile) {
+            const shouldOverwrite = confirm(`Profile "${existingProfile.name}" already exists. Update it?`);
+            if (!shouldOverwrite) return;
+        }
+
+        const currentState = await collectCurrentProfileState();
+        const record = createProfileRecord({
+            id: existingProfile ? existingProfile.id : undefined,
+            name: profileName,
+            cookies: currentState.cookies,
+            localStorageEntries: currentState.localStorageEntries,
+            sessionStorageEntries: currentState.sessionStorageEntries,
+            createdAt: existingProfile ? existingProfile.createdAt : undefined
+        });
+
+        upsertProfileRecord(localStorage, record);
+        showCopiedMessage(`Profile "${record.name}" saved.`);
+    }
+
+    async function showProfileDiffModal() {
+        if (profilesDropdown) {
+            profilesDropdown.removeAttribute('open');
+        }
+
+        const profiles = loadSavedProfilesSorted();
+        if (profiles.length === 0) {
+            showCopiedMessage('No saved profiles found. Save a profile first.');
+            return;
+        }
+
+        if (!profileDiffModal || !profileSelect) {
+            showCopiedMessage('Profile modal is unavailable.');
+            return;
+        }
+
+        if (profileDiffError) {
+            profileDiffError.textContent = '';
+        }
+        if (profileDiffSummary) {
+            profileDiffSummary.textContent = 'Calculating current state...';
+        }
+        if (profileDiffList) {
+            profileDiffList.innerHTML = '';
+        }
+
+        profileDiffCurrentState = await collectCurrentProfileState();
+        populateProfileSelect(profiles);
+        renderSelectedProfileDiff();
+        profileDiffModal.style.display = 'block';
+    }
+
+    function hideProfileDiffModal() {
+        if (!profileDiffModal) return;
+        profileDiffModal.style.display = 'none';
+        profileDiffCurrentState = null;
+        if (profileDiffSummary) {
+            profileDiffSummary.textContent = '';
+        }
+        if (profileDiffList) {
+            profileDiffList.innerHTML = '';
+        }
+        if (profileDiffError) {
+            profileDiffError.textContent = '';
+        }
+    }
+
+    function populateProfileSelect(profiles) {
+        if (!profileSelect) return;
+        profileSelect.innerHTML = '';
+
+        profiles.forEach((profile) => {
+            const option = document.createElement('option');
+            option.value = profile.id;
+            const updatedLabel = new Date(profile.updatedAt).toLocaleString();
+            option.textContent = `${profile.name} (${updatedLabel})`;
+            profileSelect.appendChild(option);
+        });
+    }
+
+    function renderSelectedProfileDiff() {
+        if (!profileSelect || !profileDiffCurrentState || !profileDiffSummary || !profileDiffList) return;
+
+        const selectedId = profileSelect.value;
+        const selectedProfile = loadSavedProfilesSorted().find((profile) => profile.id === selectedId);
+        if (!selectedProfile) {
+            if (profileDiffError) {
+                profileDiffError.textContent = 'Selected profile could not be loaded.';
+            }
+            return;
+        }
+
+        if (profileDiffError) {
+            profileDiffError.textContent = '';
+        }
+
+        const diff = diffProfileState(selectedProfile, profileDiffCurrentState);
+        profileDiffSummary.textContent =
+            `Added: ${diff.summary.added} | Removed: ${diff.summary.removed} | Changed: ${diff.summary.changed}`;
+
+        const lines = [];
+        lines.push(...formatDiffLines('Cookies', diff.cookies));
+        lines.push(...formatDiffLines('localStorage', diff.localStorage));
+        lines.push(...formatDiffLines('sessionStorage', diff.sessionStorage));
+        if (lines.length === 0) {
+            lines.push('No differences detected.');
+        }
+
+        profileDiffList.innerHTML = '';
+        lines.slice(0, 40).forEach((line) => {
+            const item = document.createElement('li');
+            item.textContent = line;
+            profileDiffList.appendChild(item);
+        });
+    }
+
+    function formatDiffLines(label, diffSection) {
+        const lines = [];
+        if (diffSection.added.length > 0) {
+            diffSection.added.slice(0, 5).forEach((key) => {
+                lines.push(`${label} + ${key}`);
+            });
+        }
+        if (diffSection.removed.length > 0) {
+            diffSection.removed.slice(0, 5).forEach((key) => {
+                lines.push(`${label} - ${key}`);
+            });
+        }
+        if (diffSection.changed.length > 0) {
+            diffSection.changed.slice(0, 5).forEach((entry) => {
+                lines.push(`${label} ~ ${entry.key}`);
+            });
+        }
+        return lines;
+    }
 
     // --- Feature 3 Storage Modal Functions ---
     function showStorageModal() {

@@ -59,6 +59,7 @@ import {
 import { evaluateCookiePolicies } from './app/policy-checks.js';
 import { loadRedactionMode, redactValue, saveRedactionMode } from './app/redaction.js';
 import { PALETTE_COMMANDS, searchPaletteCommands } from './app/command-palette.js';
+import { routePaletteCommand } from './app/command-routing.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -1042,13 +1043,31 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         try {
-            switch (commandId) {
-                case 'add-entry':
+            const route = routePaletteCommand(commandId, {
+                cookieScope: isCookieScope()
+            });
+
+            if (route.blocked) {
+                if (route.message) {
+                    if (route.action === 'bulk-delete-filtered') {
+                        showScopeGuardMessage();
+                    } else if (commandPaletteError) {
+                        commandPaletteError.textContent = route.message;
+                    }
+                }
+                return;
+            }
+
+            switch (route.action) {
+                case 'add-cookie':
                     if (isCookieScope()) {
                         showAddCookieModal();
                     } else {
                         showAddStorageModal();
                     }
+                    break;
+                case 'add-storage':
+                    showAddStorageModal();
                     break;
                 case 'import-scope':
                     showImportModal('scope');

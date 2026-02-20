@@ -39,6 +39,12 @@ Run this checklist before merging roadmap milestone tasks.
 - [ ] Importing v2 profile payload restores profile record.
 - [ ] Importing legacy v1 profile payload migrates and restores profile record.
 
+## Governance + Power Features (Milestone 6)
+- [ ] Cookie cards show policy warnings for secure/httpOnly/sameSite violations.
+- [ ] Value masking toggle updates cookie/storage value rendering and keeps copy behavior intact.
+- [ ] Command palette opens via `Ctrl+K` / `Cmd+K` and executes routed actions.
+- [ ] Command palette blocks cookie-only actions outside cookie scope with clear feedback.
+
 ## Build Quality
 - [ ] `npm run lint`
 - [ ] `npm run test`

@@ -36,7 +36,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Add policy checks (secure/httpOnly/sameSite).
 - [x] Add masking/redaction mode.
 - [x] Add command palette and shortcut bindings.
-- [ ] Add tests for policy evaluation and command routing.
+- [x] Add tests for policy evaluation and command routing.
 
 ## Continuous Quality Checks
 - [x] `npm run lint`

@@ -40,6 +40,12 @@ import {
 } from './app/storage-transfer.js';
 import { getPageSlice, getTotalPages as getTotalPagesUtil } from './app/pagination.js';
 import { loadPinnedCookiesFromStorage, savePinnedCookiesToStorage } from './app/pinned-cookies-store.js';
+import {
+    buildRestoreCookieSetOperations,
+    createDeleteSnapshot,
+    loadDeleteSnapshot,
+    saveDeleteSnapshot
+} from './app/delete-snapshot.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -72,6 +78,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const deleteFilteredBtn = document.getElementById('delete-filtered-btn');
     const deleteSessionFilteredBtn = document.getElementById('delete-session-filtered-btn');
     const deleteNonPinnedFilteredBtn = document.getElementById('delete-nonpinned-filtered-btn');
+    const restoreSnapshotBtn = document.getElementById('restore-snapshot-btn');
     const exportDropdown = document.getElementById('export-dropdown');
     const bulkDeleteDropdown = document.getElementById('bulk-delete-dropdown');
 
@@ -229,6 +236,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!isCookieScope()) return showScopeGuardMessage();
         handleBulkDelete('nonpinned');
     });
+    if(restoreSnapshotBtn) restoreSnapshotBtn.addEventListener('click', handleRestoreSnapshot);
 
     // Cookie Modal
     if(cookieForm) cookieForm.addEventListener('submit', handleSaveCookie);
@@ -394,6 +402,9 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (importCookiesBtn) {
             importCookiesBtn.disabled = !cookieScope && !domainEditable;
+        }
+        if (restoreSnapshotBtn) {
+            restoreSnapshotBtn.disabled = !cookieScope || !hasDeleteSnapshotAvailable();
         }
     }
 
@@ -1430,6 +1441,25 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function getLastDeleteSnapshot() {
+        return loadDeleteSnapshot(localStorage);
+    }
+
+    function hasDeleteSnapshotAvailable() {
+        return Boolean(getLastDeleteSnapshot());
+    }
+
+    function captureDeleteSnapshot(cookiesToDelete) {
+        try {
+            const reason = pendingBulkDeletePlan ? pendingBulkDeletePlan.type : BULK_DELETE_TYPE.FILTERED;
+            const snapshot = createDeleteSnapshot(cookiesToDelete, reason);
+            saveDeleteSnapshot(localStorage, snapshot);
+            updateScopeUiState();
+        } catch (error) {
+            console.error('Failed to capture delete snapshot:', error);
+        }
+    }
+
     function updateBulkDeleteConfirmState() {
         if (!confirmBulkDeleteModalBtn) return;
         const inputValue = bulkDeleteConfirmInput ? bulkDeleteConfirmInput.value : '';
@@ -1484,6 +1514,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     async function executeBulkDelete(cookiesToDelete) {
+        captureDeleteSnapshot(cookiesToDelete);
         showCopiedMessage(`Deleting ${cookiesToDelete.length} cookies...`);
 
         let successCount = 0;
@@ -1523,6 +1554,67 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (pinnedChanged) {
             savePinnedCookies();
+        }
+
+        await fetchCookies();
+    }
+
+    async function handleRestoreSnapshot() {
+        if (!isCookieScope()) {
+            showScopeGuardMessage();
+            return;
+        }
+
+        const snapshot = getLastDeleteSnapshot();
+        if (!snapshot) {
+            showCopiedMessage('No delete snapshot found.');
+            updateScopeUiState();
+            return;
+        }
+
+        const createdAt = new Date(snapshot.createdAt);
+        const createdAtLabel = Number.isNaN(createdAt.getTime())
+            ? snapshot.createdAt
+            : createdAt.toLocaleString();
+
+        const restorePlan = buildRestoreCookieSetOperations(snapshot);
+        if (restorePlan.operations.length === 0) {
+            showCopiedMessage('Snapshot has no restorable cookies.');
+            return;
+        }
+
+        const confirmation = confirm(
+            `Restore ${restorePlan.operations.length} cookie${restorePlan.operations.length !== 1 ? 's' : ''} from snapshot (${createdAtLabel})?`
+        );
+        if (!confirmation) return;
+
+        showCopiedMessage(`Restoring ${restorePlan.operations.length} cookies...`);
+
+        let successCount = 0;
+        let failCount = 0;
+        const promises = restorePlan.operations.map((cookieDetails) =>
+            chrome.cookies.set(cookieDetails)
+                .then((setCookie) => {
+                    if (setCookie === null) {
+                        failCount += 1;
+                        console.warn('Failed to restore cookie (set returned null):', cookieDetails, chrome.runtime.lastError);
+                    } else {
+                        successCount += 1;
+                    }
+                })
+                .catch((error) => {
+                    failCount += 1;
+                    console.error('Error restoring cookie from snapshot:', error, cookieDetails, chrome.runtime.lastError);
+                })
+        );
+
+        await Promise.allSettled(promises);
+
+        const totalFail = failCount + restorePlan.skippedCount;
+        if (totalFail > 0) {
+            showCopiedMessage(`Restore finished: ${successCount} succeeded, ${totalFail} failed/skipped.`);
+        } else {
+            showCopiedMessage(`Restore finished: ${successCount} cookies restored.`);
         }
 
         await fetchCookies();

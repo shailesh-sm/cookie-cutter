@@ -24,7 +24,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Add bulk delete dry-run summary modal.
 - [x] Add typed confirmation for high-impact actions.
 - [x] Implement snapshot/restore path.
-- [ ] Add tests for snapshot creation/apply/rollback.
+- [x] Add tests for snapshot creation/apply/rollback.
 
 ## Milestone 5: Profiles + Diffs
 - [ ] Implement profile model and persistence.

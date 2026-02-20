@@ -26,6 +26,12 @@ Run this checklist before merging roadmap milestone tasks.
 - [ ] Storage import accepts both `entries[]` arrays and export payload objects.
 - [ ] Cross-scope storage import prompts for confirmation and still imports into active scope.
 
+## Safe Destructive Ops (Milestone 4)
+- [ ] Bulk delete opens preview modal with impacted-cookie summary.
+- [ ] Bulk delete requires typed confirmation phrase before delete button enables.
+- [ ] Bulk delete captures snapshot and enables Restore action.
+- [ ] Restore action replays latest snapshot and refreshes cookie list.
+
 ## Build Quality
 - [ ] `npm run lint`
 - [ ] `npm run test`

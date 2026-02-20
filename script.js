@@ -13,12 +13,19 @@ import {
     parseDateToUnixSeconds as parseDateToUnixSecondsUtil,
     sortCookiesByPinned
 } from './app/cookie-data.js';
-import { ensureStorageBridgeReady, getStorageEntries, STORAGE_AREA } from './app/storage-bridge.js';
+import {
+    ensureStorageBridgeReady,
+    getStorageEntries,
+    removeStorageEntry,
+    setStorageEntry,
+    STORAGE_AREA
+} from './app/storage-bridge.js';
 import {
     filterStorageEntries as filterStorageEntriesBySearch,
     normalizeStorageEntries,
     sortStorageEntries
 } from './app/storage-view.js';
+import { normalizeStorageMutationInput, planStorageMutation } from './app/storage-mutation.js';
 import { getPageSlice, getTotalPages as getTotalPagesUtil } from './app/pagination.js';
 import { loadPinnedCookiesFromStorage, savePinnedCookiesToStorage } from './app/pinned-cookies-store.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
@@ -80,6 +87,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const importJsonArea = document.getElementById('import-json-area');
     const importConfirmBtn = document.getElementById('import-confirm-btn');
     const importError = document.getElementById('import-error');
+
+    // Storage Modal Elements
+    const storageEditModal = document.getElementById('storage-edit-modal');
+    const storageModalTitle = document.getElementById('storage-modal-title');
+    const closeStorageModalBtn = document.getElementById('close-storage-modal');
+    const cancelStorageModalBtn = document.getElementById('cancel-storage-modal-btn');
+    const storageForm = document.getElementById('storage-form');
+    const storageFormOriginalKey = document.getElementById('storage-form-original-key');
+    const storageFormKey = document.getElementById('storage-form-key');
+    const storageFormValue = document.getElementById('storage-form-value');
+    const storageFormError = document.getElementById('storage-form-error');
 
 
     // --- State Variables ---
@@ -151,8 +169,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Feature 2 Event Listeners
     if(addCookieBtn) addCookieBtn.addEventListener('click', () => {
-        if (!isCookieScope()) return showScopeGuardMessage();
-        showAddCookieModal();
+        if (isCookieScope()) {
+            showAddCookieModal();
+            return;
+        }
+        showAddStorageModal();
     });
     if(importCookiesBtn) importCookiesBtn.addEventListener('click', () => {
         if (!isCookieScope()) return showScopeGuardMessage();
@@ -188,6 +209,11 @@ document.addEventListener('DOMContentLoaded', function() {
     if(closeCookieModalBtn) closeCookieModalBtn.addEventListener('click', hideCookieModal);
     if(cancelCookieModalBtn) cancelCookieModalBtn.addEventListener('click', hideCookieModal);
 
+    // Storage Modal
+    if(storageForm) storageForm.addEventListener('submit', handleSaveStorageEntry);
+    if(closeStorageModalBtn) closeStorageModalBtn.addEventListener('click', hideStorageModal);
+    if(cancelStorageModalBtn) cancelStorageModalBtn.addEventListener('click', hideStorageModal);
+
      // Import Modal
      if(closeImportModalBtn) closeImportModalBtn.addEventListener('click', hideImportModal);
      if(cancelImportModalBtn) cancelImportModalBtn.addEventListener('click', hideImportModal);
@@ -195,10 +221,32 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Delegated listeners for Edit/Delete buttons on cookie items
     document.body.addEventListener('click', function(event) {
+        const editStorageButton = event.target.closest('.edit-storage');
+        const deleteStorageButton = event.target.closest('.delete-storage');
         const editButton = event.target.closest('.edit-cookie');
         const deleteButton = event.target.closest('.delete-cookie');
 
-        if (editButton) {
+        if (editStorageButton) {
+            const storageItem = event.target.closest('.cookie-item');
+            if (storageItem && storageItem.dataset.storageEntry) {
+                try {
+                    const entry = JSON.parse(storageItem.dataset.storageEntry);
+                    showEditStorageModal(entry);
+                } catch (error) {
+                    console.error('Failed to parse storage entry for edit:', error);
+                }
+            }
+        } else if (deleteStorageButton) {
+            const storageItem = event.target.closest('.cookie-item');
+            if (storageItem && storageItem.dataset.storageEntry) {
+                try {
+                    const entry = JSON.parse(storageItem.dataset.storageEntry);
+                    handleDeleteStorageEntry(entry);
+                } catch (error) {
+                    console.error('Failed to parse storage entry for delete:', error);
+                }
+            }
+        } else if (editButton) {
             const cookieItem = event.target.closest('.cookie-item');
             if (cookieItem && cookieItem.dataset.cookie) {
                 try {
@@ -242,6 +290,10 @@ document.addEventListener('DOMContentLoaded', function() {
     function getStorageAreaForScope() {
         if (activeScope === 'localStorage') return STORAGE_AREA.LOCAL;
         return STORAGE_AREA.SESSION;
+    }
+
+    function canMutateStorageScope() {
+        return !isCookieScope() && currentTabId !== null && canEditCurrentDomain(currentDomain);
     }
 
     function setActiveScope(scope, shouldRefresh = true) {
@@ -299,8 +351,9 @@ document.addEventListener('DOMContentLoaded', function() {
             switchTab(currentDomainTab, currentDomainContent);
         }
 
+        const domainEditable = canEditCurrentDomain(currentDomain);
         if (addCookieBtn) {
-            addCookieBtn.disabled = !cookieScope || !canEditCurrentDomain(currentDomain);
+            addCookieBtn.disabled = !domainEditable;
         }
         if (importCookiesBtn) {
             importCookiesBtn.disabled = !cookieScope;
@@ -568,6 +621,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const storageItem = document.createElement('div');
         storageItem.className = 'cookie-item';
+        try {
+            storageItem.dataset.storageEntry = JSON.stringify(entry);
+        } catch (error) {
+            console.error('Failed to stringify storage entry for data attribute:', entry, error);
+            storageItem.dataset.storageEntry = '{}';
+        }
 
         const storageInner = document.createElement('div');
         storageInner.className = 'cookie-inner';
@@ -593,6 +652,12 @@ document.addEventListener('DOMContentLoaded', function() {
             </button>
             <button class="btn secondary-btn copy-value" title="Copy storage value">
                 <i class="fas fa-copy"></i> Value
+            </button>
+            <button class="btn secondary-btn edit-storage" title="Edit storage entry">
+                <i class="fas fa-edit"></i> Edit
+            </button>
+            <button class="btn secondary-btn delete-storage" title="Delete storage entry">
+                <i class="fas fa-trash-alt"></i> Delete
             </button>
             <button class="btn primary-btn copy-all" title="Copy key/value as JSON">
                 <i class="fas fa-clipboard"></i> Copy All
@@ -903,6 +968,136 @@ document.addEventListener('DOMContentLoaded', function() {
    function parseDateToUnixSeconds(dateString) {
         return parseDateToUnixSecondsUtil(dateString);
    }
+
+    // --- Feature 3 Storage Modal Functions ---
+    function showStorageModal() {
+        if (!storageEditModal || !storageFormError) return;
+        storageFormError.textContent = '';
+        storageEditModal.style.display = 'block';
+    }
+
+    function hideStorageModal() {
+        if (!storageEditModal || !storageForm || !storageFormOriginalKey || !storageFormError) return;
+        storageEditModal.style.display = 'none';
+        storageForm.reset();
+        storageFormOriginalKey.value = '';
+        storageFormError.textContent = '';
+    }
+
+    function showAddStorageModal() {
+        if (!storageModalTitle || !storageForm || !storageFormOriginalKey || !storageFormKey || !storageFormValue) return;
+
+        if (!canMutateStorageScope()) {
+            showCopiedMessage('Storage is unavailable for this page.');
+            return;
+        }
+
+        storageModalTitle.textContent = 'Add Storage Key';
+        storageForm.reset();
+        storageFormOriginalKey.value = '';
+        storageFormKey.value = '';
+        storageFormValue.value = '';
+        showStorageModal();
+    }
+
+    function showEditStorageModal(entry) {
+        if (!entry || typeof entry.key !== 'string') return;
+        if (!storageModalTitle || !storageFormOriginalKey || !storageFormKey || !storageFormValue) return;
+
+        if (!canMutateStorageScope()) {
+            showCopiedMessage('Storage is unavailable for this page.');
+            return;
+        }
+
+        storageModalTitle.textContent = 'Edit Storage Key';
+        storageFormOriginalKey.value = entry.key;
+        storageFormKey.value = entry.key;
+        storageFormValue.value = typeof entry.value === 'string' ? entry.value : String(entry.value ?? '');
+        showStorageModal();
+    }
+
+    async function handleSaveStorageEntry(event) {
+        event.preventDefault();
+
+        if (!storageFormError || !storageFormOriginalKey || !storageFormKey || !storageFormValue) return;
+        storageFormError.textContent = '';
+
+        if (!canMutateStorageScope()) {
+            storageFormError.textContent = 'Storage is unavailable for this page.';
+            return;
+        }
+
+        let normalizedInput;
+        try {
+            normalizedInput = normalizeStorageMutationInput({
+                originalKey: storageFormOriginalKey.value,
+                key: storageFormKey.value,
+                value: storageFormValue.value
+            });
+        } catch (error) {
+            storageFormError.textContent = error instanceof Error ? error.message : 'Invalid storage input.';
+            return;
+        }
+
+        const storageArea = getStorageAreaForScope();
+        const operationPlan = planStorageMutation(normalizedInput);
+        const tabId = currentTabId;
+        if (tabId === null) {
+            storageFormError.textContent = 'Storage is unavailable for this page.';
+            return;
+        }
+
+        try {
+            await ensureStorageBridgeReady(tabId);
+
+            for (const operation of operationPlan) {
+                if (operation.type === 'remove') {
+                    await removeStorageEntry(tabId, storageArea, operation.key);
+                } else {
+                    await setStorageEntry(tabId, storageArea, operation.key, operation.value);
+                }
+            }
+
+            hideStorageModal();
+            showCopiedMessage(`Storage key "${normalizedInput.key}" saved.`);
+            await fetchStorageEntries();
+        } catch (error) {
+            console.error('Failed to save storage entry:', error);
+            storageFormError.textContent = error instanceof Error ? error.message : 'Failed to save storage key.';
+        }
+    }
+
+    async function handleDeleteStorageEntry(entry) {
+        if (!entry || typeof entry.key !== 'string' || !entry.key) {
+            return;
+        }
+
+        if (!canMutateStorageScope()) {
+            showCopiedMessage('Storage is unavailable for this page.');
+            return;
+        }
+
+        const confirmation = confirm(
+            `Are you sure you want to delete the storage key "${entry.key}" from ${activeScope}?`
+        );
+        if (!confirmation) return;
+
+        try {
+            const tabId = currentTabId;
+            if (tabId === null) {
+                showCopiedMessage('Storage is unavailable for this page.');
+                return;
+            }
+            const storageArea = getStorageAreaForScope();
+            await ensureStorageBridgeReady(tabId);
+            await removeStorageEntry(tabId, storageArea, entry.key);
+            showCopiedMessage(`Storage key "${entry.key}" deleted.`);
+            await fetchStorageEntries();
+        } catch (error) {
+            console.error('Failed to delete storage entry:', error);
+            showCopiedMessage(error instanceof Error ? error.message : 'Failed to delete storage key.');
+        }
+    }
 
     // --- Feature 2 Cookie Modal Functions ---
     function showCookieModal() {

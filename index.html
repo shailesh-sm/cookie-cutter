@@ -134,8 +134,8 @@
   <div id="import-modal" class="modal" style="display: none;">
        <div class="modal-content">
            <span class="close-btn" id="close-import-modal">&times;</span>
-           <h2>Import Cookies</h2>
-           <p>Paste JSON array of cookie objects below:</p>
+           <h2 id="import-modal-title">Import Cookies</h2>
+           <p id="import-modal-description">Paste JSON array of cookie objects below:</p>
            <textarea id="import-json-area" rows="10" placeholder='[{"name": "myCookie", "value": "myValue", "domain": ".example.com", ...}]'></textarea>
            <div id="import-error" class="error-message"></div>
            <div class="form-actions">
@@ -144,6 +144,29 @@
            </div>
        </div>
    </div>
+
+  <div id="storage-edit-modal" class="modal" style="display: none;">
+      <div class="modal-content">
+          <span class="close-btn" id="close-storage-modal">&times;</span>
+          <h2 id="storage-modal-title">Add Storage Key</h2>
+          <form id="storage-form">
+              <input type="hidden" id="storage-form-original-key">
+              <div class="form-group">
+                  <label for="storage-form-key">Key:</label>
+                  <input type="text" id="storage-form-key" required>
+              </div>
+              <div class="form-group">
+                  <label for="storage-form-value">Value:</label>
+                  <textarea id="storage-form-value" rows="4" required></textarea>
+              </div>
+              <div id="storage-form-error" class="error-message"></div>
+              <div class="form-actions">
+                  <button type="button" id="cancel-storage-modal-btn" class="btn secondary-btn">Cancel</button>
+                  <button type="submit" id="save-storage-modal-btn" class="btn primary-btn">Save Entry</button>
+              </div>
+          </form>
+      </div>
+  </div>
 
   <script type="module" src="script.js"></script>
 </body>

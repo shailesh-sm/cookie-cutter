@@ -15,7 +15,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Add tests for storage view filtering and grouping logic.
 
 ## Milestone 3: Storage CRUD + Import/Export
-- [ ] Implement create/edit/delete for storage keys.
+- [x] Implement create/edit/delete for storage keys.
 - [ ] Implement storage import/export with schema validation.
 - [ ] Add tests for transform and validation helpers.
 - [ ] Verify no regression in cookie CRUD and import/export.

@@ -21,6 +21,7 @@ export default tseslint.config(
         document: 'readonly',
         localStorage: 'readonly',
         navigator: 'readonly',
+        process: 'readonly',
         setTimeout: 'readonly',
         window: 'readonly'
       }

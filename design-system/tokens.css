@@ -1,0 +1,70 @@
+:root {
+  /* Brand */
+  --ds-color-brand-500: #4a55e5;
+  --ds-color-brand-600: #3c44b1;
+  --ds-color-brand-700: #3a43c1;
+  --ds-color-accent-500: #4cc9f0;
+
+  /* Neutrals */
+  --ds-color-neutral-0: #ffffff;
+  --ds-color-neutral-25: #fdfdff;
+  --ds-color-neutral-50: #f8f9fa;
+  --ds-color-neutral-100: #eef2ff;
+  --ds-color-neutral-200: #e9ecef;
+  --ds-color-neutral-300: #dee2e6;
+  --ds-color-neutral-400: #ced4da;
+  --ds-color-neutral-500: #adb5bd;
+  --ds-color-neutral-600: #6c757d;
+  --ds-color-neutral-800: #495057;
+  --ds-color-neutral-900: #333840;
+
+  /* Feedback */
+  --ds-color-warning-500: #ffc107;
+  --ds-color-warning-600: #e0a800;
+  --ds-color-danger-500: #dc3545;
+  --ds-color-danger-600: #c82333;
+
+  /* Surfaces */
+  --ds-surface-app: var(--ds-color-neutral-25);
+  --ds-surface-card: var(--ds-color-neutral-0);
+  --ds-surface-header: var(--ds-color-neutral-50);
+  --ds-surface-hover: var(--ds-color-neutral-100);
+  --ds-surface-pinned: #fff9e0;
+
+  /* Text */
+  --ds-text-primary: var(--ds-color-neutral-900);
+  --ds-text-secondary: var(--ds-color-neutral-600);
+
+  /* Borders */
+  --ds-border-subtle: var(--ds-color-neutral-300);
+  --ds-border-strong: var(--ds-color-neutral-500);
+
+  /* Shape */
+  --ds-radius-sm: 4px;
+  --ds-radius-md: 6px;
+
+  /* Motion */
+  --ds-motion-standard: all 0.25s ease-in-out;
+
+  /* Elevation */
+  --ds-shadow-sm: 0 2px 5px rgba(0, 0, 0, 0.08);
+  --ds-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
+
+  /* Legacy aliases for existing UI styles (intentionally preserved) */
+  --primary-color: var(--ds-color-brand-500);
+  --secondary-color: var(--ds-color-brand-600);
+  --accent-color: var(--ds-color-accent-500);
+  --background-color: var(--ds-surface-app);
+  --card-background: var(--ds-surface-card);
+  --text-color: var(--ds-text-primary);
+  --text-color-light: var(--ds-text-secondary);
+  --border-color: var(--ds-border-subtle);
+  --header-color: var(--ds-surface-header);
+  --hover-color: var(--ds-surface-hover);
+  --pinned-background: var(--ds-surface-pinned);
+  --button-hover: var(--ds-color-brand-700);
+  --shadow: var(--ds-shadow-sm);
+  --shadow-hover: var(--ds-shadow-md);
+  --border-radius: var(--ds-radius-md);
+  --transition: var(--ds-motion-standard);
+}

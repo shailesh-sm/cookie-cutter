@@ -22,7 +22,7 @@ This extension currently has a strong cookie-management core and can support day
 - Add cookie workflow with secure/httpOnly/sameSite/expiration support.
 
 ### Reliability and developer capacity
-- React + TypeScript strict codebase.
+- Modular app-layer architecture (`app/`) behind the existing UI.
 - MV3 extension build pipeline via Vite + CRX plugin.
 - Lint, typecheck, unit tests, and production build scripts.
 - Automatic side-panel refresh on active-tab/page-change events.
@@ -103,4 +103,4 @@ This extension currently has a strong cookie-management core and can support day
 
 ## 5. Practical Capacity Outlook
 
-With the current architecture, this extension can scale from a solo developer tool to a team-grade storage operations utility. The React+TS modular base is already suitable for extending into multi-storage management, safer destructive workflows, and reusable automation features without a rewrite.
+With the current architecture, this extension can scale from a solo developer tool to a team-grade storage operations utility. The modular app-layer base is suitable for extending into multi-storage management, safer destructive workflows, and reusable automation features without a rewrite.

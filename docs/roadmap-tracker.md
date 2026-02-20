@@ -33,7 +33,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Add tests for diff and schema migration utilities.
 
 ## Milestone 6: Governance + Power Features
-- [ ] Add policy checks (secure/httpOnly/sameSite).
+- [x] Add policy checks (secure/httpOnly/sameSite).
 - [ ] Add masking/redaction mode.
 - [ ] Add command palette and shortcut bindings.
 - [ ] Add tests for policy evaluation and command routing.

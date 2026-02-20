@@ -56,6 +56,7 @@ import {
     createProfileExportPayload,
     parseProfileImportPayload
 } from './app/profile-schema.js';
+import { evaluateCookiePolicies } from './app/policy-checks.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -813,6 +814,14 @@ document.addEventListener('DOMContentLoaded', function() {
         if (cookie.sameSite === 'no_restriction') sameSiteDisplay = 'None';
         else if (cookie.sameSite === 'strict') sameSiteDisplay = 'Strict';
         else if (cookie.sameSite) sameSiteDisplay = cookie.sameSite.charAt(0).toUpperCase() + cookie.sameSite.slice(1); // Capitalize 'lax'
+        const policyWarnings = evaluateCookiePolicies(cookie);
+        const hasPolicyWarnings = policyWarnings.length > 0;
+        const policySummary = hasPolicyWarnings
+            ? `${policyWarnings.length} warning${policyWarnings.length !== 1 ? 's' : ''}`
+            : 'Compliant';
+        const policyDetails = hasPolicyWarnings
+            ? policyWarnings.map((warning) => warning.message).join(' ')
+            : 'No policy warnings.';
 
         cookieInner.innerHTML = `
             <div class="cookie-header">
@@ -831,7 +840,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     ${cookie.httpOnly ? `${cookie.secure ? ', ' : ''}<span title="HttpOnly Flag Set">HttpOnly</span>` : ''}
                     ${!cookie.secure && !cookie.httpOnly ? 'None' : ''}
                 </div>
-                 <div><strong>SameSite:</strong> ${escapeHtml(sameSiteDisplay)}</div>
+                <div><strong>SameSite:</strong> ${escapeHtml(sameSiteDisplay)}</div>
+                <div>
+                    <strong>Policy:</strong>
+                    <span class="policy-status ${hasPolicyWarnings ? 'warn' : 'ok'}" title="${escapeHtml(policyDetails)}">
+                        ${escapeHtml(policySummary)}
+                    </span>
+                </div>
             </div>
             <div class="cookie-value" title="Click to copy value">${escapeHtml(cookie.value)}</div>
         `;

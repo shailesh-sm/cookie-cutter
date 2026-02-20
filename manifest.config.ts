@@ -27,6 +27,13 @@ export default defineManifest({
   background: {
     service_worker: 'background.js'
   },
+  content_scripts: [
+    {
+      matches: ['<all_urls>'],
+      js: ['content-script.js'],
+      run_at: 'document_idle'
+    }
+  ],
   side_panel: {
     default_path: 'index.html'
   },

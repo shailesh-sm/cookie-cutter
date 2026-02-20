@@ -20,6 +20,7 @@ export default tseslint.config(
         console: 'readonly',
         document: 'readonly',
         localStorage: 'readonly',
+        location: 'readonly',
         navigator: 'readonly',
         process: 'readonly',
         setTimeout: 'readonly',

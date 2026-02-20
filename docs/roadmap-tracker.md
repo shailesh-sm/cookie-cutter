@@ -30,7 +30,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Implement profile model and persistence.
 - [x] Add profile diff engine and UI rendering.
 - [x] Add versioned schema handling for profile import/export.
-- [ ] Add tests for diff and schema migration utilities.
+- [x] Add tests for diff and schema migration utilities.
 
 ## Milestone 6: Governance + Power Features
 - [ ] Add policy checks (secure/httpOnly/sameSite).

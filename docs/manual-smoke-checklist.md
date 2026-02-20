@@ -32,6 +32,13 @@ Run this checklist before merging roadmap milestone tasks.
 - [ ] Bulk delete captures snapshot and enables Restore action.
 - [ ] Restore action replays latest snapshot and refreshes cookie list.
 
+## Profiles + Diffs (Milestone 5)
+- [ ] Saving a profile persists cookies + localStorage + sessionStorage state.
+- [ ] Comparing a saved profile renders added/removed/changed summary and list.
+- [ ] Exported profile JSON uses versioned schema payload.
+- [ ] Importing v2 profile payload restores profile record.
+- [ ] Importing legacy v1 profile payload migrates and restores profile record.
+
 ## Build Quality
 - [ ] `npm run lint`
 - [ ] `npm run test`

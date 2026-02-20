@@ -41,6 +41,9 @@
            <button id="toggle-redaction-btn" class="action-btn" title="Toggle Value Masking">
                <i class="fas fa-user-secret"></i> Mask: Off
            </button>
+           <button id="open-command-palette-btn" class="action-btn" title="Command Palette (Ctrl/Cmd + K)">
+               <i class="fas fa-terminal"></i> Commands
+           </button>
            <details id="profiles-dropdown" class="action-dropdown">
                <summary class="action-btn"><i class="fas fa-layer-group"></i> Profiles</summary>
                <div class="dropdown-content">
@@ -215,6 +218,22 @@
           <div id="profile-diff-error" class="error-message"></div>
           <div class="form-actions">
               <button type="button" id="close-profile-diff-btn" class="btn secondary-btn">Close</button>
+          </div>
+      </div>
+  </div>
+
+  <div id="command-palette-modal" class="modal" style="display: none;">
+      <div class="modal-content">
+          <span class="close-btn" id="close-command-palette-modal">&times;</span>
+          <h2>Command Palette</h2>
+          <div class="form-group">
+              <label for="command-palette-input">Type a command</label>
+              <input type="text" id="command-palette-input" placeholder="Search commands...">
+          </div>
+          <ul id="command-palette-list" class="preview-list"></ul>
+          <div id="command-palette-error" class="error-message"></div>
+          <div class="form-actions">
+              <button type="button" id="close-command-palette-btn" class="btn secondary-btn">Close</button>
           </div>
       </div>
   </div>

@@ -58,6 +58,7 @@ import {
 } from './app/profile-schema.js';
 import { evaluateCookiePolicies } from './app/policy-checks.js';
 import { loadRedactionMode, redactValue, saveRedactionMode } from './app/redaction.js';
+import { PALETTE_COMMANDS, searchPaletteCommands } from './app/command-palette.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -92,6 +93,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const deleteNonPinnedFilteredBtn = document.getElementById('delete-nonpinned-filtered-btn');
     const restoreSnapshotBtn = document.getElementById('restore-snapshot-btn');
     const toggleRedactionBtn = document.getElementById('toggle-redaction-btn');
+    const openCommandPaletteBtn = document.getElementById('open-command-palette-btn');
     const saveProfileBtn = document.getElementById('save-profile-btn');
     const compareProfileBtn = document.getElementById('compare-profile-btn');
     const exportProfileBtn = document.getElementById('export-profile-btn');
@@ -160,6 +162,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const profileDiffList = document.getElementById('profile-diff-list');
     const profileDiffError = document.getElementById('profile-diff-error');
 
+    // Command Palette Modal Elements
+    const commandPaletteModal = document.getElementById('command-palette-modal');
+    const closeCommandPaletteModalBtn = document.getElementById('close-command-palette-modal');
+    const closeCommandPaletteBtn = document.getElementById('close-command-palette-btn');
+    const commandPaletteInput = document.getElementById('command-palette-input');
+    const commandPaletteList = document.getElementById('command-palette-list');
+    const commandPaletteError = document.getElementById('command-palette-error');
+
 
     // --- State Variables ---
     let currentDomain = '';
@@ -183,6 +193,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let profileDiffCurrentState = null;
     let activeImportMode = 'scope';
     let redactionEnabled = loadRedactionMode(localStorage);
+    let commandPaletteVisible = false;
 
     // --- Initialization ---
     loadPinnedCookies();
@@ -269,6 +280,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     if(restoreSnapshotBtn) restoreSnapshotBtn.addEventListener('click', handleRestoreSnapshot);
     if(toggleRedactionBtn) toggleRedactionBtn.addEventListener('click', toggleRedactionMode);
+    if(openCommandPaletteBtn) openCommandPaletteBtn.addEventListener('click', showCommandPaletteModal);
     if(saveProfileBtn) saveProfileBtn.addEventListener('click', handleSaveProfile);
     if(compareProfileBtn) compareProfileBtn.addEventListener('click', showProfileDiffModal);
     if(exportProfileBtn) exportProfileBtn.addEventListener('click', handleExportProfile);
@@ -294,6 +306,17 @@ document.addEventListener('DOMContentLoaded', function() {
     if(closeProfileDiffModalBtn) closeProfileDiffModalBtn.addEventListener('click', hideProfileDiffModal);
     if(closeProfileDiffBtn) closeProfileDiffBtn.addEventListener('click', hideProfileDiffModal);
     if(profileSelect) profileSelect.addEventListener('change', renderSelectedProfileDiff);
+
+    // Command Palette Modal
+    if(closeCommandPaletteModalBtn) closeCommandPaletteModalBtn.addEventListener('click', hideCommandPaletteModal);
+    if(closeCommandPaletteBtn) closeCommandPaletteBtn.addEventListener('click', hideCommandPaletteModal);
+    if(commandPaletteInput) {
+        commandPaletteInput.addEventListener('input', renderCommandPaletteResults);
+        commandPaletteInput.addEventListener('keydown', handleCommandPaletteInputKeydown);
+    }
+    if(commandPaletteList) commandPaletteList.addEventListener('click', handleCommandPaletteClick);
+
+    document.addEventListener('keydown', handleGlobalShortcut);
 
      // Import Modal
      if(closeImportModalBtn) closeImportModalBtn.addEventListener('click', hideImportModal);
@@ -931,6 +954,141 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function getDisplayValue(value) {
         return redactValue(value, redactionEnabled);
+    }
+
+    function handleGlobalShortcut(event) {
+        if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            if (commandPaletteVisible) {
+                hideCommandPaletteModal();
+            } else {
+                showCommandPaletteModal();
+            }
+            return;
+        }
+
+        if (event.key === 'Escape' && commandPaletteVisible) {
+            hideCommandPaletteModal();
+        }
+    }
+
+    function showCommandPaletteModal() {
+        if (!commandPaletteModal) return;
+        commandPaletteVisible = true;
+        if (commandPaletteError) {
+            commandPaletteError.textContent = '';
+        }
+        if (commandPaletteInput) {
+            commandPaletteInput.value = '';
+        }
+        renderCommandPaletteResults();
+        commandPaletteModal.style.display = 'block';
+        if (commandPaletteInput) {
+            setTimeout(() => commandPaletteInput.focus(), 0);
+        }
+    }
+
+    function hideCommandPaletteModal() {
+        if (!commandPaletteModal) return;
+        commandPaletteVisible = false;
+        commandPaletteModal.style.display = 'none';
+        if (commandPaletteError) {
+            commandPaletteError.textContent = '';
+        }
+    }
+
+    function renderCommandPaletteResults() {
+        if (!commandPaletteList) return;
+        const query = commandPaletteInput ? commandPaletteInput.value : '';
+        const commands = searchPaletteCommands(query, PALETTE_COMMANDS);
+
+        commandPaletteList.innerHTML = '';
+        if (commands.length === 0) {
+            const emptyItem = document.createElement('li');
+            emptyItem.textContent = 'No commands found.';
+            commandPaletteList.appendChild(emptyItem);
+            return;
+        }
+
+        commands.forEach((command) => {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.commandId = command.id;
+            button.textContent = command.title;
+            item.appendChild(button);
+            commandPaletteList.appendChild(item);
+        });
+    }
+
+    function handleCommandPaletteInputKeydown(event) {
+        if (event.key !== 'Enter' || !commandPaletteList) return;
+        event.preventDefault();
+        const firstCommandButton = commandPaletteList.querySelector('button[data-command-id]');
+        if (!firstCommandButton) return;
+        executeCommandPaletteAction(firstCommandButton.dataset.commandId || '');
+    }
+
+    function handleCommandPaletteClick(event) {
+        const commandButton = event.target.closest('button[data-command-id]');
+        if (!commandButton) return;
+        executeCommandPaletteAction(commandButton.dataset.commandId || '');
+    }
+
+    async function executeCommandPaletteAction(commandId) {
+        if (!commandId) return;
+        if (commandPaletteError) {
+            commandPaletteError.textContent = '';
+        }
+
+        try {
+            switch (commandId) {
+                case 'add-entry':
+                    if (isCookieScope()) {
+                        showAddCookieModal();
+                    } else {
+                        showAddStorageModal();
+                    }
+                    break;
+                case 'import-scope':
+                    showImportModal('scope');
+                    break;
+                case 'export-filtered':
+                    handleExport('filtered');
+                    break;
+                case 'bulk-delete-filtered':
+                    if (!isCookieScope()) {
+                        showScopeGuardMessage();
+                        return;
+                    }
+                    handleBulkDelete('filtered');
+                    break;
+                case 'restore-snapshot':
+                    await handleRestoreSnapshot();
+                    break;
+                case 'save-profile':
+                    await handleSaveProfile();
+                    break;
+                case 'compare-profile':
+                    await showProfileDiffModal();
+                    break;
+                case 'toggle-redaction':
+                    toggleRedactionMode();
+                    break;
+                default:
+                    if (commandPaletteError) {
+                        commandPaletteError.textContent = 'Unsupported command.';
+                    }
+                    return;
+            }
+
+            hideCommandPaletteModal();
+        } catch (error) {
+            console.error('Command execution failed:', error);
+            if (commandPaletteError) {
+                commandPaletteError.textContent = error instanceof Error ? error.message : 'Command failed.';
+            }
+        }
     }
 
     function updateSearchPlaceholder() {

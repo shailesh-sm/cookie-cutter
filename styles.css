@@ -684,7 +684,8 @@ html, body {
   #storage-form textarea,
   #import-modal textarea,
   #bulk-delete-modal input[type="text"],
-  #profile-diff-modal select {
+  #profile-diff-modal select,
+  #command-palette-modal input[type="text"] {
     width: 100%;
     padding: 10px;
     border: 1px solid var(--border-color);
@@ -702,7 +703,8 @@ html, body {
   #storage-form textarea:focus,
   #import-modal textarea:focus,
   #bulk-delete-modal input[type="text"]:focus,
-  #profile-diff-modal select:focus {
+  #profile-diff-modal select:focus,
+  #command-palette-modal input[type="text"]:focus {
       border-color: var(--primary-color);
       box-shadow: 0 0 0 3px rgba(74, 85, 229, 0.1);
       outline: none;
@@ -802,6 +804,25 @@ html, body {
 
   .preview-list li:last-child {
     border-bottom: none;
+  }
+
+  #command-palette-list li {
+    padding: 0;
+  }
+
+  #command-palette-list button {
+    width: 100%;
+    border: none;
+    background: transparent;
+    text-align: left;
+    padding: 9px 10px;
+    cursor: pointer;
+    color: var(--text-color);
+    font-size: 13px;
+  }
+
+  #command-palette-list button:hover {
+    background-color: var(--hover-color);
   }
 
   /* Copied Message */

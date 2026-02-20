@@ -52,6 +52,10 @@ import {
     upsertProfileRecord
 } from './app/profile-store.js';
 import { diffProfileState } from './app/profile-diff.js';
+import {
+    createProfileExportPayload,
+    parseProfileImportPayload
+} from './app/profile-schema.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -87,6 +91,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const restoreSnapshotBtn = document.getElementById('restore-snapshot-btn');
     const saveProfileBtn = document.getElementById('save-profile-btn');
     const compareProfileBtn = document.getElementById('compare-profile-btn');
+    const exportProfileBtn = document.getElementById('export-profile-btn');
+    const importProfileBtn = document.getElementById('import-profile-btn');
     const profilesDropdown = document.getElementById('profiles-dropdown');
     const exportDropdown = document.getElementById('export-dropdown');
     const bulkDeleteDropdown = document.getElementById('bulk-delete-dropdown');
@@ -172,6 +178,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let pendingBulkDeletePlan = null;
     let pendingBulkDeletePhrase = '';
     let profileDiffCurrentState = null;
+    let activeImportMode = 'scope';
 
     // --- Initialization ---
     loadPinnedCookies();
@@ -258,6 +265,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if(restoreSnapshotBtn) restoreSnapshotBtn.addEventListener('click', handleRestoreSnapshot);
     if(saveProfileBtn) saveProfileBtn.addEventListener('click', handleSaveProfile);
     if(compareProfileBtn) compareProfileBtn.addEventListener('click', showProfileDiffModal);
+    if(exportProfileBtn) exportProfileBtn.addEventListener('click', handleExportProfile);
+    if(importProfileBtn) importProfileBtn.addEventListener('click', showProfileImportModal);
 
     // Cookie Modal
     if(cookieForm) cookieForm.addEventListener('submit', handleSaveCookie);
@@ -1132,6 +1141,58 @@ document.addEventListener('DOMContentLoaded', function() {
         showCopiedMessage(`Profile "${record.name}" saved.`);
     }
 
+    function handleExportProfile() {
+        if (profilesDropdown) {
+            profilesDropdown.removeAttribute('open');
+        }
+
+        const profiles = loadSavedProfilesSorted();
+        if (profiles.length === 0) {
+            showCopiedMessage('No saved profiles found.');
+            return;
+        }
+
+        const selectedProfile = selectProfileByPrompt(profiles, 'Enter profile name to export:');
+        if (!selectedProfile) return;
+
+        const payload = createProfileExportPayload(selectedProfile);
+        copyToClipboard(
+            JSON.stringify(payload, null, 2),
+            `Profile "${selectedProfile.name}" copied to clipboard as JSON.`
+        );
+    }
+
+    function showProfileImportModal() {
+        if (profilesDropdown) {
+            profilesDropdown.removeAttribute('open');
+        }
+        showImportModal('profile');
+    }
+
+    function selectProfileByPrompt(profiles, promptMessage) {
+        if (profiles.length === 1) {
+            return profiles[0];
+        }
+
+        const profileNames = profiles.map((profile) => profile.name).join('\n- ');
+        const enteredName = prompt(`${promptMessage}\n- ${profileNames}`);
+        if (enteredName === null) return null;
+
+        const normalizedName = enteredName.trim().toLowerCase();
+        if (!normalizedName) {
+            showCopiedMessage('Profile name is required.');
+            return null;
+        }
+
+        const match = profiles.find((profile) => profile.name.toLowerCase() === normalizedName);
+        if (!match) {
+            showCopiedMessage('Profile not found.');
+            return null;
+        }
+
+        return match;
+    }
+
     async function showProfileDiffModal() {
         if (profilesDropdown) {
             profilesDropdown.removeAttribute('open');
@@ -1901,7 +1962,16 @@ document.addEventListener('DOMContentLoaded', function() {
         copyToClipboard(jsonString, `${entriesToExport.length} storage ${keyLabel} copied to clipboard as JSON.`);
     }
 
-    function getImportModalConfig() {
+    function getImportModalConfig(mode = 'scope') {
+        if (mode === 'profile') {
+            return {
+                title: 'Import Profile',
+                description: 'Paste profile export JSON below:',
+                confirmLabel: 'Import Profile',
+                placeholder: '{"kind":"cookie-snatcher-profile-export","version":2,"profile":{...}}'
+            };
+        }
+
         if (isCookieScope()) {
             return {
                 title: 'Import Cookies',
@@ -1919,9 +1989,10 @@ document.addEventListener('DOMContentLoaded', function() {
         };
     }
 
-    function showImportModal() {
+    function showImportModal(mode = 'scope') {
         if (!importModal || !importJsonArea || !importError || !importConfirmBtn) return;
-        const config = getImportModalConfig();
+        activeImportMode = mode;
+        const config = getImportModalConfig(mode);
 
         if (importModalTitle) {
             importModalTitle.textContent = config.title;
@@ -1939,6 +2010,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function hideImportModal() {
         if (!importModal) return;
         importModal.style.display = 'none';
+        activeImportMode = 'scope';
     }
 
     async function handleImport() {
@@ -1957,6 +2029,11 @@ document.addEventListener('DOMContentLoaded', function() {
         } catch (error) {
             console.error('Error parsing import JSON:', error);
             importError.textContent = `Invalid JSON: ${error instanceof Error ? error.message : 'Unable to parse JSON.'}`;
+            return;
+        }
+
+        if (activeImportMode === 'profile') {
+            await handleProfileImport(parsedInput);
             return;
         }
 
@@ -2105,6 +2182,43 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         await fetchStorageEntries();
+    }
+
+    async function handleProfileImport(parsedInput) {
+        if (!importError) return;
+
+        let parsedResult;
+        try {
+            parsedResult = parseProfileImportPayload(parsedInput);
+        } catch (error) {
+            importError.textContent = error instanceof Error ? error.message : 'Invalid profile payload.';
+            return;
+        }
+
+        const importedProfile = parsedResult.profile;
+        const existingProfile = loadSavedProfilesSorted().find((profile) =>
+            profile.name.toLowerCase() === importedProfile.name.toLowerCase()
+        );
+
+        if (existingProfile) {
+            const shouldOverwrite = confirm(`Profile "${existingProfile.name}" exists. Overwrite with imported profile?`);
+            if (!shouldOverwrite) {
+                return;
+            }
+            importedProfile.id = existingProfile.id;
+            importedProfile.createdAt = existingProfile.createdAt;
+        }
+
+        upsertProfileRecord(localStorage, importedProfile);
+        hideImportModal();
+
+        if (parsedResult.migratedFromVersion) {
+            showCopiedMessage(
+                `Profile "${importedProfile.name}" imported (migrated from v${parsedResult.migratedFromVersion}).`
+            );
+        } else {
+            showCopiedMessage(`Profile "${importedProfile.name}" imported.`);
+        }
     }
 
   }); // End DOMContentLoaded

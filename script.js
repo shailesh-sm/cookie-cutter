@@ -13,6 +13,7 @@ import {
     parseDateToUnixSeconds as parseDateToUnixSecondsUtil,
     sortCookiesByPinned
 } from './app/cookie-data.js';
+import { createCookieImportPlan, mapCookiesForExport } from './app/cookie-transfer.js';
 import {
     ensureStorageBridgeReady,
     getStorageEntries,
@@ -1409,17 +1410,7 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        const exportData = cookiesToExport.map(c => ({
-             name: c.name,
-             value: c.value,
-             domain: c.domain,
-             path: c.path,
-             secure: c.secure,
-             httpOnly: c.httpOnly,
-             sameSite: c.sameSite,
-             expirationDate: c.expirationDate,
-             storeId: c.storeId
-        }));
+        const exportData = mapCookiesForExport(cookiesToExport);
 
         const jsonString = JSON.stringify(exportData, null, 2);
         copyToClipboard(jsonString, `${cookiesToExport.length} cookies copied to clipboard as JSON.`);
@@ -1525,66 +1516,55 @@ document.addEventListener('DOMContentLoaded', function() {
     async function handleCookieImport(parsedInput) {
         if (!importError) return;
 
-        if (!Array.isArray(parsedInput)) {
-            importError.textContent = 'Input must be a JSON array.';
+        let importPlan;
+        try {
+            importPlan = createCookieImportPlan(parsedInput);
+        } catch (error) {
+            importError.textContent = error instanceof Error ? error.message : 'Invalid cookie import payload.';
             return;
         }
 
-        const cookiesToImport = parsedInput;
-        if (cookiesToImport.length === 0) {
+        if (importPlan.total === 0) {
             showCopiedMessage("No cookies found in the provided JSON.");
             hideImportModal();
             return;
         }
 
-         const confirmation = confirm(`You are about to import ${cookiesToImport.length} cookies. This might overwrite existing cookies. Continue?`);
+         const confirmation = confirm(`You are about to import ${importPlan.total} cookies. This might overwrite existing cookies. Continue?`);
          if (!confirmation) return;
 
-        showCopiedMessage(`Importing ${cookiesToImport.length} cookies...`);
+        showCopiedMessage(`Importing ${importPlan.total} cookies...`);
         hideImportModal();
 
         let successCount = 0;
-        let failCount = 0;
+        let failCount = importPlan.invalidCount;
 
-        const promises = cookiesToImport.map(cookie => {
-            if (!cookie || typeof cookie.name !== 'string' || typeof cookie.value !== 'string' || typeof cookie.domain !== 'string') {
-                console.warn("Skipping invalid cookie object during import:", cookie);
-                failCount++;
-                return Promise.resolve();
-            }
-
-            const cookieDetails = {
-                name: cookie.name,
-                value: cookie.value,
-                domain: cookie.domain,
-                path: cookie.path || '/',
-                secure: cookie.secure || false,
-                httpOnly: cookie.httpOnly || false,
-                sameSite: cookie.sameSite || 'lax',
-                storeId: cookie.storeId,
-                expirationDate: typeof cookie.expirationDate === 'number' && cookie.expirationDate * 1000 > Date.now() ? cookie.expirationDate : undefined // Only set future expiration
-            };
+        const promises = importPlan.validEntries.map(cookieDetails => {
+            let detailsWithUrl;
 
             try {
-                cookieDetails.url = deriveUrl(cookieDetails);
+                detailsWithUrl = {
+                    ...cookieDetails,
+                    url: deriveUrl(cookieDetails)
+                };
             } catch(error) {
-                console.warn("Skipping cookie due to URL derivation error:", error.message, cookie);
+                console.warn("Skipping cookie due to URL derivation error:", error.message, cookieDetails);
                 failCount++;
                 return Promise.resolve();
             }
 
-            return chrome.cookies.set(cookieDetails)
+            return chrome.cookies.set(detailsWithUrl)
                 .then(setCookie => {
                     if (setCookie === null) {
                         failCount++;
-                        console.warn("Failed to import cookie (set returned null):", cookie, chrome.runtime.lastError);
+                        console.warn("Failed to import cookie (set returned null):", cookieDetails, chrome.runtime.lastError);
                     } else {
                         successCount++;
                     }
                 })
                 .catch(error => {
                     failCount++;
-                    console.error("Error importing cookie:", error, cookie, chrome.runtime.lastError);
+                    console.error("Error importing cookie:", error, cookieDetails, chrome.runtime.lastError);
                 });
         });
 

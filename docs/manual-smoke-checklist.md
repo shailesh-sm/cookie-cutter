@@ -7,7 +7,8 @@ Run this checklist before merging roadmap milestone tasks.
 - [ ] Current Domain and All Domains tabs load cookies.
 - [ ] Search filters results correctly in both views.
 - [ ] Add/Edit/Delete cookie works.
-- [ ] Import/export clipboard flows work.
+- [ ] Cookie import clipboard flow works with valid and invalid records.
+- [ ] Cookie export clipboard flow uses expected cookie JSON shape.
 - [ ] Bulk delete actions execute and refresh data.
 - [ ] Switching browser tabs refreshes panel data.
 
@@ -17,6 +18,13 @@ Run this checklist before merging roadmap milestone tasks.
 - [ ] sessionStorage read returns keys from active tab origin.
 - [ ] Storage bridge handles missing receiver by injection fallback.
 - [ ] Restricted pages (`chrome://` etc.) fail with a clear, non-crashing error path.
+
+## Storage CRUD + Import/Export (Milestone 3)
+- [ ] localStorage key add/edit/delete works from the side panel.
+- [ ] sessionStorage key add/edit/delete works from the side panel.
+- [ ] Storage export copies schema-valid payload JSON for current scope.
+- [ ] Storage import accepts both `entries[]` arrays and export payload objects.
+- [ ] Cross-scope storage import prompts for confirmation and still imports into active scope.
 
 ## Build Quality
 - [ ] `npm run lint`

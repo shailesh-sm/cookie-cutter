@@ -18,7 +18,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Implement create/edit/delete for storage keys.
 - [x] Implement storage import/export with schema validation.
 - [x] Add tests for transform and validation helpers.
-- [ ] Verify no regression in cookie CRUD and import/export.
+- [x] Verify no regression in cookie CRUD and import/export.
 
 ## Milestone 4: Safe Destructive Ops
 - [ ] Add bulk delete dry-run summary modal.

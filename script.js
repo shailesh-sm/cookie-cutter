@@ -26,6 +26,11 @@ import {
     sortStorageEntries
 } from './app/storage-view.js';
 import { normalizeStorageMutationInput, planStorageMutation } from './app/storage-mutation.js';
+import {
+    createStorageExportPayload,
+    parseStorageAreaFromImportPayload,
+    parseStorageImportPayload
+} from './app/storage-transfer.js';
 import { getPageSlice, getTotalPages as getTotalPagesUtil } from './app/pagination.js';
 import { loadPinnedCookiesFromStorage, savePinnedCookiesToStorage } from './app/pinned-cookies-store.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
@@ -84,6 +89,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const importModal = document.getElementById('import-modal');
     const closeImportModalBtn = document.getElementById('close-import-modal');
     const cancelImportModalBtn = document.getElementById('cancel-import-modal-btn');
+    const importModalTitle = document.getElementById('import-modal-title');
+    const importModalDescription = document.getElementById('import-modal-description');
     const importJsonArea = document.getElementById('import-json-area');
     const importConfirmBtn = document.getElementById('import-confirm-btn');
     const importError = document.getElementById('import-error');
@@ -109,6 +116,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let storageEntriesMaster = [];
     let filteredStorageEntries = [];
     let storageLoadError = '';
+    let storageOrigin = '';
     let pinnedCookies = {};
     const cookiesPerPage = 10;
     let currentDomainCurrentPage = 1;
@@ -176,19 +184,15 @@ document.addEventListener('DOMContentLoaded', function() {
         showAddStorageModal();
     });
     if(importCookiesBtn) importCookiesBtn.addEventListener('click', () => {
-        if (!isCookieScope()) return showScopeGuardMessage();
         showImportModal();
     });
     if(exportAllBtn) exportAllBtn.addEventListener('click', () => {
-        if (!isCookieScope()) return showScopeGuardMessage();
         handleExport('all');
     });
     if(exportFilteredBtn) exportFilteredBtn.addEventListener('click', () => {
-        if (!isCookieScope()) return showScopeGuardMessage();
         handleExport('filtered');
     });
     if(exportDomainBtn) exportDomainBtn.addEventListener('click', () => {
-        if (!isCookieScope()) return showScopeGuardMessage();
         handleExport('domain');
     });
     if(deleteFilteredBtn) deleteFilteredBtn.addEventListener('click', () => {
@@ -331,14 +335,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function updateScopeUiState() {
         const cookieScope = isCookieScope();
+        const domainEditable = canEditCurrentDomain(currentDomain);
 
         if (allDomainsTab) {
             allDomainsTab.classList.toggle('disabled', !cookieScope);
         }
 
         if (exportDropdown) {
-            exportDropdown.classList.toggle('disabled', !cookieScope);
-            if (!cookieScope) exportDropdown.removeAttribute('open');
+            const disableExport = !cookieScope && !domainEditable;
+            exportDropdown.classList.toggle('disabled', disableExport);
+            if (disableExport) exportDropdown.removeAttribute('open');
         }
 
         if (bulkDeleteDropdown) {
@@ -351,12 +357,11 @@ document.addEventListener('DOMContentLoaded', function() {
             switchTab(currentDomainTab, currentDomainContent);
         }
 
-        const domainEditable = canEditCurrentDomain(currentDomain);
         if (addCookieBtn) {
             addCookieBtn.disabled = !domainEditable;
         }
         if (importCookiesBtn) {
-            importCookiesBtn.disabled = !cookieScope;
+            importCookiesBtn.disabled = !cookieScope && !domainEditable;
         }
     }
 
@@ -408,6 +413,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if(allDomainsCookiesContainer) allDomainsCookiesContainer.innerHTML = '';
 
         storageLoadError = '';
+        storageOrigin = getCurrentTabOrigin();
 
         if (!currentTabId || !canEditCurrentDomain(currentDomain)) {
             storageEntriesMaster = [];
@@ -421,6 +427,12 @@ document.addEventListener('DOMContentLoaded', function() {
             await ensureStorageBridgeReady(currentTabId);
             const responseData = await getStorageEntries(currentTabId, storageArea);
             storageEntriesMaster = normalizeStorageEntries(responseData);
+            if (responseData && typeof responseData === 'object') {
+                const candidate = /** @type {{ origin?: unknown }} */ (responseData);
+                if (typeof candidate.origin === 'string' && candidate.origin) {
+                    storageOrigin = candidate.origin;
+                }
+            }
             filterAndRender();
         } catch (error) {
             console.error('Failed to fetch storage entries:', error);
@@ -965,6 +977,18 @@ document.addEventListener('DOMContentLoaded', function() {
         return deriveCookieUrl(cookie);
     }
 
+    function getCurrentTabOrigin() {
+        if (currentTabUrl) {
+            try {
+                return new URL(currentTabUrl).origin;
+            } catch (error) {
+                console.warn('Unable to derive origin from tab URL:', currentTabUrl, error);
+            }
+        }
+
+        return currentDomain || 'unknown-origin';
+    }
+
    function parseDateToUnixSeconds(dateString) {
         return parseDateToUnixSecondsUtil(dateString);
    }
@@ -1354,6 +1378,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // --- Feature 2 Import/Export Functions ---
     function handleExport(type) {
+        if (isCookieScope()) {
+            handleCookieExport(type);
+            return;
+        }
+
+        handleStorageExport(type);
+    }
+
+    function handleCookieExport(type) {
         let cookiesToExport = [];
 
         switch (type) {
@@ -1390,22 +1423,68 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const jsonString = JSON.stringify(exportData, null, 2);
         copyToClipboard(jsonString, `${cookiesToExport.length} cookies copied to clipboard as JSON.`);
+    }
 
-        // Optional: Download (Needs "downloads" permission)
-        /*
-        try {
-            const blob = new Blob([jsonString], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            chrome.downloads.download({ url: url, filename: filename, saveAs: true }, (id) => {
-                URL.revokeObjectURL(url);
-                if (chrome.runtime.lastError) console.error("Download failed:", chrome.runtime.lastError);
-            });
-        } catch (e) { console.error("Download error:", e); }
-        */
+    function handleStorageExport(type) {
+        let entriesToExport = [];
+
+        switch (type) {
+            case 'all':
+            case 'domain':
+                entriesToExport = [...storageEntriesMaster];
+                break;
+            case 'filtered':
+                entriesToExport = [...filteredStorageEntries];
+                break;
+            default: return;
+        }
+
+        if (entriesToExport.length === 0) {
+            showCopiedMessage('No storage keys to export for this selection.');
+            return;
+        }
+
+        const storageArea = getStorageAreaForScope();
+        const payload = createStorageExportPayload(entriesToExport, {
+            storageArea,
+            origin: storageOrigin || getCurrentTabOrigin()
+        });
+
+        const jsonString = JSON.stringify(payload, null, 2);
+        const keyLabel = entriesToExport.length === 1 ? 'key' : 'keys';
+        copyToClipboard(jsonString, `${entriesToExport.length} storage ${keyLabel} copied to clipboard as JSON.`);
+    }
+
+    function getImportModalConfig() {
+        if (isCookieScope()) {
+            return {
+                title: 'Import Cookies',
+                description: 'Paste JSON array of cookie objects below:',
+                confirmLabel: 'Import Cookies',
+                placeholder: '[{"name": "myCookie", "value": "myValue", "domain": ".example.com", ...}]'
+            };
+        }
+
+        return {
+            title: `Import ${activeScope}`,
+            description: 'Paste a JSON array of storage entries or a storage export payload:',
+            confirmLabel: 'Import Keys',
+            placeholder: '{"kind":"cookie-snatcher-storage-export","storageArea":"localStorage","entries":[{"key":"theme","value":"dark"}]}'
+        };
     }
 
     function showImportModal() {
-        if (!importModal || !importJsonArea || !importError) return;
+        if (!importModal || !importJsonArea || !importError || !importConfirmBtn) return;
+        const config = getImportModalConfig();
+
+        if (importModalTitle) {
+            importModalTitle.textContent = config.title;
+        }
+        if (importModalDescription) {
+            importModalDescription.textContent = config.description;
+        }
+        importConfirmBtn.textContent = config.confirmLabel;
+        importJsonArea.placeholder = config.placeholder;
         importJsonArea.value = '';
         importError.textContent = '';
         importModal.style.display = 'block';
@@ -1426,16 +1505,32 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        let cookiesToImport = [];
+        let parsedInput;
         try {
-            cookiesToImport = JSON.parse(jsonString);
-            if (!Array.isArray(cookiesToImport)) throw new Error("Input must be a JSON array.");
-        } catch (e) {
-            console.error("Error parsing import JSON:", e);
-            importError.textContent = `Invalid JSON: ${e.message}`;
+            parsedInput = JSON.parse(jsonString);
+        } catch (error) {
+            console.error('Error parsing import JSON:', error);
+            importError.textContent = `Invalid JSON: ${error instanceof Error ? error.message : 'Unable to parse JSON.'}`;
             return;
         }
 
+        if (isCookieScope()) {
+            await handleCookieImport(parsedInput);
+            return;
+        }
+
+        await handleStorageImport(parsedInput);
+    }
+
+    async function handleCookieImport(parsedInput) {
+        if (!importError) return;
+
+        if (!Array.isArray(parsedInput)) {
+            importError.textContent = 'Input must be a JSON array.';
+            return;
+        }
+
+        const cookiesToImport = parsedInput;
         if (cookiesToImport.length === 0) {
             showCopiedMessage("No cookies found in the provided JSON.");
             hideImportModal();
@@ -1472,8 +1567,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
             try {
                 cookieDetails.url = deriveUrl(cookieDetails);
-            } catch(e) {
-                console.warn("Skipping cookie due to URL derivation error:", e.message, cookie);
+            } catch(error) {
+                console.warn("Skipping cookie due to URL derivation error:", error.message, cookie);
                 failCount++;
                 return Promise.resolve();
             }
@@ -1502,6 +1597,79 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         await fetchCookies();
+    }
+
+    async function handleStorageImport(parsedInput) {
+        if (!importError) return;
+
+        if (!canMutateStorageScope()) {
+            importError.textContent = 'Storage is unavailable for this page.';
+            return;
+        }
+
+        let entriesToImport = [];
+        try {
+            entriesToImport = parseStorageImportPayload(parsedInput);
+        } catch (error) {
+            importError.textContent = error instanceof Error ? error.message : 'Invalid storage import payload.';
+            return;
+        }
+
+        const storageArea = getStorageAreaForScope();
+        const importStorageArea = parseStorageAreaFromImportPayload(parsedInput);
+        if (importStorageArea && importStorageArea !== storageArea) {
+            const shouldContinue = confirm(
+                `This payload targets ${importStorageArea}, but current scope is ${storageArea}. Import into ${storageArea} anyway?`
+            );
+            if (!shouldContinue) {
+                return;
+            }
+        }
+
+        const confirmation = confirm(
+            `You are about to import ${entriesToImport.length} storage keys into ${storageArea}. Continue?`
+        );
+        if (!confirmation) return;
+
+        const tabId = currentTabId;
+        if (tabId === null) {
+            importError.textContent = 'Storage is unavailable for this page.';
+            return;
+        }
+
+        showCopiedMessage(`Importing ${entriesToImport.length} storage keys...`);
+        hideImportModal();
+
+        let successCount = 0;
+        let failCount = 0;
+
+        try {
+            await ensureStorageBridgeReady(tabId);
+        } catch (error) {
+            importError.textContent = error instanceof Error ? error.message : 'Unable to connect to page storage.';
+            return;
+        }
+
+        const promises = entriesToImport.map((entry) =>
+            setStorageEntry(tabId, storageArea, entry.key, entry.value)
+                .then(() => {
+                    successCount += 1;
+                })
+                .catch((error) => {
+                    failCount += 1;
+                    console.error('Error importing storage entry:', error, entry);
+                })
+        );
+
+        await Promise.allSettled(promises);
+
+        if (failCount > 0) {
+            showCopiedMessage(`Storage import finished: ${successCount} succeeded, ${failCount} failed.`);
+        } else {
+            showCopiedMessage(`Storage import finished: ${successCount} keys imported successfully.`);
+        }
+
+        await fetchStorageEntries();
     }
 
   }); // End DOMContentLoaded

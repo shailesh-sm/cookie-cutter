@@ -141,6 +141,11 @@ html, body {
     display: inline-block;
   }
 
+  .action-dropdown.disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
   .action-dropdown summary {
     list-style: none;
     cursor: pointer;
@@ -190,6 +195,40 @@ html, body {
     flex-shrink: 0; /* Prevent tabs from shrinking */
   }
 
+  .scope-tabs {
+    display: flex;
+    background-color: var(--header-color);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .scope-btn {
+    flex: 1;
+    border: 1px solid var(--border-color);
+    background: var(--background-color);
+    color: var(--text-color-light);
+    border-radius: var(--border-radius);
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+
+  .scope-btn:hover {
+    color: var(--primary-color);
+    border-color: var(--primary-color);
+    background-color: var(--hover-color);
+  }
+
+  .scope-btn.active {
+    color: var(--ds-color-neutral-0);
+    border-color: var(--primary-color);
+    background-color: var(--primary-color);
+  }
+
   .tab-btn {
     flex: 1;
     background: none;
@@ -216,6 +255,11 @@ html, body {
     font-weight: 600;
     border-bottom-color: var(--primary-color);
     background-color: var(--background-color);
+  }
+
+  .tab-btn.disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .info-bar {

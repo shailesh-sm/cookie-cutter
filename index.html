@@ -19,7 +19,7 @@
        <div class="global-actions">
            <button id="add-cookie-btn" class="action-btn" title="Add New Cookie"><i class="fas fa-plus"></i> Add</button>
            <button id="import-cookies-btn" class="action-btn" title="Import Cookies from JSON"><i class="fas fa-upload"></i> Import</button>
-           <details class="action-dropdown">
+           <details id="export-dropdown" class="action-dropdown">
                <summary class="action-btn"><i class="fas fa-download"></i> Export</summary>
                <div class="dropdown-content">
                    <button id="export-all-btn">All Cookies</button>
@@ -27,7 +27,7 @@
                    <button id="export-domain-btn">Current Domain Cookies</button>
                </div>
            </details>
-           <details class="action-dropdown">
+           <details id="bulk-delete-dropdown" class="action-dropdown">
                <summary class="action-btn"><i class="fas fa-trash-alt"></i> Bulk Delete</summary>
                <div class="dropdown-content">
                    <button id="delete-filtered-btn">Delete All Filtered</button>
@@ -36,6 +36,12 @@
                </div>
            </details>
        </div>
+    </div>
+
+    <div class="scope-tabs" id="scope-tabs">
+      <button class="scope-btn active" id="scope-cookies-btn">Cookies</button>
+      <button class="scope-btn" id="scope-localstorage-btn">localStorage</button>
+      <button class="scope-btn" id="scope-sessionstorage-btn">sessionStorage</button>
     </div>
 
     <div class="tabs">

@@ -13,6 +13,12 @@ import {
     parseDateToUnixSeconds as parseDateToUnixSecondsUtil,
     sortCookiesByPinned
 } from './app/cookie-data.js';
+import { ensureStorageBridgeReady, getStorageEntries, STORAGE_AREA } from './app/storage-bridge.js';
+import {
+    filterStorageEntries as filterStorageEntriesBySearch,
+    normalizeStorageEntries,
+    sortStorageEntries
+} from './app/storage-view.js';
 import { getPageSlice, getTotalPages as getTotalPagesUtil } from './app/pagination.js';
 import { loadPinnedCookiesFromStorage, savePinnedCookiesToStorage } from './app/pinned-cookies-store.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
@@ -21,6 +27,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Const Declarations ---
     const currentDomainTab = document.getElementById('current-domain-tab');
     const allDomainsTab = document.getElementById('all-domains-tab');
+    const scopeCookiesBtn = document.getElementById('scope-cookies-btn');
+    const scopeLocalStorageBtn = document.getElementById('scope-localstorage-btn');
+    const scopeSessionStorageBtn = document.getElementById('scope-sessionstorage-btn');
     const currentDomainContent = document.getElementById('current-domain-content');
     const allDomainsContent = document.getElementById('all-domains-content');
     const currentDomainCookiesContainer = document.getElementById('current-domain-cookies');
@@ -44,6 +53,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const deleteFilteredBtn = document.getElementById('delete-filtered-btn');
     const deleteSessionFilteredBtn = document.getElementById('delete-session-filtered-btn');
     const deleteNonPinnedFilteredBtn = document.getElementById('delete-nonpinned-filtered-btn');
+    const exportDropdown = document.getElementById('export-dropdown');
+    const bulkDeleteDropdown = document.getElementById('bulk-delete-dropdown');
 
     // Cookie Modal Elements
     const cookieEditModal = document.getElementById('cookie-edit-modal');
@@ -74,23 +85,35 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- State Variables ---
     let currentDomain = '';
     let currentTabUrl = '';
+    let currentTabId = null;
     let allCookiesMaster = [];
     let filteredCookies = [];
+    let storageEntriesMaster = [];
+    let filteredStorageEntries = [];
+    let storageLoadError = '';
     let pinnedCookies = {};
     const cookiesPerPage = 10;
     let currentDomainCurrentPage = 1;
     let allDomainsCurrentPage = 1;
+    let storageCurrentPage = 1;
     let activeTab = 'current';
+    let activeScope = 'cookies';
 
     // --- Initialization ---
     loadPinnedCookies();
+    setActiveScope('cookies', false);
     getCurrentTabInfo(); // Fetches tab info, then cookies, then filters/renders
     setupActiveTabRefreshListeners(() => {
         getCurrentTabInfo();
     });
 
     // --- Event Listeners ---
+    if (scopeCookiesBtn) scopeCookiesBtn.addEventListener('click', () => setActiveScope('cookies'));
+    if (scopeLocalStorageBtn) scopeLocalStorageBtn.addEventListener('click', () => setActiveScope('localStorage'));
+    if (scopeSessionStorageBtn) scopeSessionStorageBtn.addEventListener('click', () => setActiveScope('sessionStorage'));
+
     currentDomainTab.addEventListener('click', () => {
+        if (activeScope !== 'cookies') return;
         if (activeTab !== 'current') {
             activeTab = 'current';
             switchTab(currentDomainTab, currentDomainContent);
@@ -100,6 +123,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     allDomainsTab.addEventListener('click', () => {
+        if (activeScope !== 'cookies') return;
         if (activeTab !== 'all') {
             activeTab = 'all';
             switchTab(allDomainsTab, allDomainsContent);
@@ -126,14 +150,38 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // Feature 2 Event Listeners
-    if(addCookieBtn) addCookieBtn.addEventListener('click', showAddCookieModal);
-    if(importCookiesBtn) importCookiesBtn.addEventListener('click', showImportModal);
-    if(exportAllBtn) exportAllBtn.addEventListener('click', () => handleExport('all'));
-    if(exportFilteredBtn) exportFilteredBtn.addEventListener('click', () => handleExport('filtered'));
-    if(exportDomainBtn) exportDomainBtn.addEventListener('click', () => handleExport('domain'));
-    if(deleteFilteredBtn) deleteFilteredBtn.addEventListener('click', () => handleBulkDelete('filtered'));
-    if(deleteSessionFilteredBtn) deleteSessionFilteredBtn.addEventListener('click', () => handleBulkDelete('session'));
-    if(deleteNonPinnedFilteredBtn) deleteNonPinnedFilteredBtn.addEventListener('click', () => handleBulkDelete('nonpinned'));
+    if(addCookieBtn) addCookieBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        showAddCookieModal();
+    });
+    if(importCookiesBtn) importCookiesBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        showImportModal();
+    });
+    if(exportAllBtn) exportAllBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        handleExport('all');
+    });
+    if(exportFilteredBtn) exportFilteredBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        handleExport('filtered');
+    });
+    if(exportDomainBtn) exportDomainBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        handleExport('domain');
+    });
+    if(deleteFilteredBtn) deleteFilteredBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        handleBulkDelete('filtered');
+    });
+    if(deleteSessionFilteredBtn) deleteSessionFilteredBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        handleBulkDelete('session');
+    });
+    if(deleteNonPinnedFilteredBtn) deleteNonPinnedFilteredBtn.addEventListener('click', () => {
+        if (!isCookieScope()) return showScopeGuardMessage();
+        handleBulkDelete('nonpinned');
+    });
 
     // Cookie Modal
     if(cookieForm) cookieForm.addEventListener('submit', handleSaveCookie);
@@ -183,6 +231,91 @@ document.addEventListener('DOMContentLoaded', function() {
         updateSearchPlaceholder();
     }
 
+    function isCookieScope() {
+        return activeScope === 'cookies';
+    }
+
+    function showScopeGuardMessage() {
+        showCopiedMessage('This action is currently available only in Cookies scope.');
+    }
+
+    function getStorageAreaForScope() {
+        if (activeScope === 'localStorage') return STORAGE_AREA.LOCAL;
+        return STORAGE_AREA.SESSION;
+    }
+
+    function setActiveScope(scope, shouldRefresh = true) {
+        if (activeScope === scope && shouldRefresh) {
+            return;
+        }
+
+        activeScope = scope;
+        storageCurrentPage = 1;
+        currentDomainCurrentPage = 1;
+        allDomainsCurrentPage = 1;
+        updateScopeButtons();
+        updateScopeUiState();
+        updateSearchPlaceholder();
+        updateInfoBar();
+
+        if (shouldRefresh) {
+            fetchActiveScopeData();
+        }
+    }
+
+    function updateScopeButtons() {
+        const map = {
+            cookies: scopeCookiesBtn,
+            localStorage: scopeLocalStorageBtn,
+            sessionStorage: scopeSessionStorageBtn
+        };
+
+        Object.keys(map).forEach((scopeKey) => {
+            const button = map[scopeKey];
+            if (!button) return;
+            button.classList.toggle('active', scopeKey === activeScope);
+        });
+    }
+
+    function updateScopeUiState() {
+        const cookieScope = isCookieScope();
+
+        if (allDomainsTab) {
+            allDomainsTab.classList.toggle('disabled', !cookieScope);
+        }
+
+        if (exportDropdown) {
+            exportDropdown.classList.toggle('disabled', !cookieScope);
+            if (!cookieScope) exportDropdown.removeAttribute('open');
+        }
+
+        if (bulkDeleteDropdown) {
+            bulkDeleteDropdown.classList.toggle('disabled', !cookieScope);
+            if (!cookieScope) bulkDeleteDropdown.removeAttribute('open');
+        }
+
+        if (!cookieScope && activeTab !== 'current') {
+            activeTab = 'current';
+            switchTab(currentDomainTab, currentDomainContent);
+        }
+
+        if (addCookieBtn) {
+            addCookieBtn.disabled = !cookieScope || !canEditCurrentDomain(currentDomain);
+        }
+        if (importCookiesBtn) {
+            importCookiesBtn.disabled = !cookieScope;
+        }
+    }
+
+    async function fetchActiveScopeData() {
+        if (isCookieScope()) {
+            await fetchCookies();
+            return;
+        }
+
+        await fetchStorageEntries();
+    }
+
     async function getCurrentTabInfo() {
         let domain = 'N/A';
         try {
@@ -190,16 +323,17 @@ document.addEventListener('DOMContentLoaded', function() {
             const context = parseCurrentDomainContext(tab);
             domain = context.domain;
             currentTabUrl = context.tabUrl;
+            currentTabId = tab && typeof tab.id === 'number' ? tab.id : null;
         } catch (error) {
             console.error("Failed to query active tab:", error);
             domain = 'N/A';
             currentTabUrl = '';
+            currentTabId = null;
         }
 
         currentDomain = domain;
-        // Add Cookie button might depend on having a valid domain
-        if(addCookieBtn) addCookieBtn.disabled = !canEditCurrentDomain(currentDomain);
-        fetchCookies();
+        updateScopeUiState();
+        await fetchActiveScopeData();
     }
 
     async function fetchCookies() {
@@ -216,9 +350,41 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    async function fetchStorageEntries() {
+        if(currentDomainCookiesContainer) currentDomainCookiesContainer.innerHTML = '<div class="loading">Loading storage...</div>';
+        if(allDomainsCookiesContainer) allDomainsCookiesContainer.innerHTML = '';
+
+        storageLoadError = '';
+
+        if (!currentTabId || !canEditCurrentDomain(currentDomain)) {
+            storageEntriesMaster = [];
+            storageLoadError = 'Storage is unavailable for this page.';
+            filterAndRender();
+            return;
+        }
+
+        try {
+            const storageArea = getStorageAreaForScope();
+            await ensureStorageBridgeReady(currentTabId);
+            const responseData = await getStorageEntries(currentTabId, storageArea);
+            storageEntriesMaster = normalizeStorageEntries(responseData);
+            filterAndRender();
+        } catch (error) {
+            console.error('Failed to fetch storage entries:', error);
+            storageEntriesMaster = [];
+            storageLoadError = error && error.message ? error.message : 'Failed to load storage.';
+            filterAndRender();
+        }
+    }
+
      function filterAndRender() {
-        filterCookies();
-        renderActiveTab();
+        if (isCookieScope()) {
+            filterCookies();
+            renderActiveTab();
+        } else {
+            filterStorageEntries();
+            renderStorageEntries();
+        }
         updateInfoBar();
     }
 
@@ -245,6 +411,24 @@ document.addEventListener('DOMContentLoaded', function() {
 
          currentDomainCurrentPage = 1;
          allDomainsCurrentPage = 1;
+    }
+
+    function filterStorageEntries() {
+        const searchTerm = searchInput.value;
+        const searchApplied = searchTerm.trim() !== '';
+
+        filteredStorageEntries = filterStorageEntriesBySearch(storageEntriesMaster, searchTerm);
+
+        if (searchResultsInfo) {
+            if (searchApplied) {
+                const count = filteredStorageEntries.length;
+                searchResultsInfo.textContent = `Found ${count} result${count !== 1 ? 's' : ''}`;
+            } else {
+                searchResultsInfo.textContent = '';
+            }
+        }
+
+        storageCurrentPage = 1;
     }
 
      function renderActiveTab() {
@@ -343,6 +527,98 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         updatePagination(type, currentPage, totalPages);
+    }
+
+    function renderStorageEntries() {
+        if (!currentDomainCookiesContainer) return;
+
+        const sortedEntries = sortStorageEntries(filteredStorageEntries);
+        const pageSlice = getPageSlice(sortedEntries, storageCurrentPage, cookiesPerPage);
+        storageCurrentPage = pageSlice.currentPage;
+
+        currentDomainCookiesContainer.innerHTML = '';
+
+        if (storageLoadError) {
+            currentDomainCookiesContainer.innerHTML = `<div class="no-cookies">${escapeHtml(storageLoadError)}</div>`;
+            updatePagination('current', 1, 1);
+            updatePagination('all', 1, 1);
+            return;
+        }
+
+        if (pageSlice.items.length === 0) {
+            currentDomainCookiesContainer.innerHTML = filteredStorageEntries.length === 0 && (!searchInput || !searchInput.value)
+                ? '<div class="no-cookies">No storage keys found for this origin.</div>'
+                : '<div class="no-cookies">No matching storage keys found.</div>';
+            updatePagination('current', 1, 1);
+            updatePagination('all', 1, 1);
+            return;
+        }
+
+        pageSlice.items.forEach((entry) => {
+            const entryElement = createStorageEntryElement(entry);
+            if (entryElement) currentDomainCookiesContainer.appendChild(entryElement);
+        });
+
+        updatePagination('current', storageCurrentPage, pageSlice.totalPages);
+        updatePagination('all', 1, 1);
+    }
+
+    function createStorageEntryElement(entry) {
+        if (!entry) return null;
+
+        const storageItem = document.createElement('div');
+        storageItem.className = 'cookie-item';
+
+        const storageInner = document.createElement('div');
+        storageInner.className = 'cookie-inner';
+        storageInner.innerHTML = `
+            <div class="cookie-header">
+                <div class="cookie-name-container">
+                    <div class="cookie-name" title="${escapeHtml(entry.key)}">${escapeHtml(entry.key)}</div>
+                </div>
+            </div>
+            <div class="cookie-details">
+                <div><strong>Scope:</strong> ${escapeHtml(activeScope)}</div>
+                <div><strong>Origin:</strong> ${escapeHtml(currentDomain || 'Unknown')}</div>
+            </div>
+            <div class="cookie-value" title="Click to copy value">${escapeHtml(entry.value)}</div>
+        `;
+        storageItem.appendChild(storageInner);
+
+        const buttonContainer = document.createElement('div');
+        buttonContainer.className = 'cookie-actions';
+        buttonContainer.innerHTML = `
+            <button class="btn secondary-btn copy-key" title="Copy storage key">
+                <i class="fas fa-tag"></i> Key
+            </button>
+            <button class="btn secondary-btn copy-value" title="Copy storage value">
+                <i class="fas fa-copy"></i> Value
+            </button>
+            <button class="btn primary-btn copy-all" title="Copy key/value as JSON">
+                <i class="fas fa-clipboard"></i> Copy All
+            </button>
+        `;
+        storageItem.appendChild(buttonContainer);
+
+        const valueDiv = storageInner.querySelector('.cookie-value');
+        const copyKeyBtn = buttonContainer.querySelector('.copy-key');
+        const copyValueBtn = buttonContainer.querySelector('.copy-value');
+        const copyAllBtn = buttonContainer.querySelector('.copy-all');
+
+        if (valueDiv) valueDiv.addEventListener('click', () => copyToClipboard(entry.value, 'Storage value copied!'));
+        if (copyKeyBtn) copyKeyBtn.addEventListener('click', () => copyToClipboard(entry.key, 'Storage key copied!'));
+        if (copyValueBtn) copyValueBtn.addEventListener('click', () => copyToClipboard(entry.value, 'Storage value copied!'));
+        if (copyAllBtn) copyAllBtn.addEventListener('click', () => {
+            const entryInfo = JSON.stringify({
+                key: entry.key,
+                value: entry.value,
+                storageArea: activeScope,
+                origin: currentDomain
+            }, null, 2);
+            copyToClipboard(entryInfo, 'Storage entry copied!');
+        });
+
+        return storageItem;
     }
 
     function createCookieElement(cookie) {
@@ -463,7 +739,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Helper Functions ---
     function updateSearchPlaceholder() {
         if (!searchInput) return;
-        if (activeTab === 'current') {
+        if (!isCookieScope()) {
+            searchInput.placeholder = `Search keys/values in ${activeScope}...`;
+        } else if (activeTab === 'current') {
             searchInput.placeholder = `Search cookie names in ${currentDomain}...`;
         } else {
             searchInput.placeholder = 'Search all cookies (name, value, domain)...';
@@ -472,7 +750,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function updateInfoBar() {
         if (!infoTitleElement || !cookieCountElement) return;
-        if (activeTab === 'current') {
+        if (!isCookieScope()) {
+            const count = filteredStorageEntries.length;
+            infoTitleElement.textContent = `${currentDomain || 'Current Tab'} · ${activeScope}`;
+            cookieCountElement.textContent = `(${count} key${count !== 1 ? 's' : ''})`;
+        } else if (activeTab === 'current') {
             const domainCookiesCount = filteredCookies.length;
             infoTitleElement.textContent = currentDomain || 'Current Tab';
             cookieCountElement.textContent = `(${domainCookiesCount} cookie${domainCookiesCount !== 1 ? 's' : ''})`;
@@ -484,6 +766,17 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function handlePagination(type, direction) {
+        if (!isCookieScope()) {
+            if (type !== 'current') return;
+            const totalPages = getTotalPages(filteredStorageEntries.length);
+            const nextPage = storageCurrentPage + direction;
+            if (nextPage >= 1 && nextPage <= totalPages) {
+                storageCurrentPage = nextPage;
+                renderStorageEntries();
+            }
+            return;
+        }
+
         const isCurrent = type === 'current';
         let currentPage = isCurrent ? currentDomainCurrentPage : allDomainsCurrentPage;
         const items = isCurrent

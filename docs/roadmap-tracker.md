@@ -3,16 +3,16 @@
 Use this checklist to track delivery status for each roadmap milestone.
 
 ## Milestone 1: Storage Foundation
-- [ ] Define side-panel <-> content-script message contract.
-- [ ] Implement storage bridge helpers in `app/`.
-- [ ] Add tests for message validation and error paths.
-- [ ] Add smoke test checklist updates.
+- [x] Define side-panel <-> content-script message contract.
+- [x] Implement storage bridge helpers in `app/`.
+- [x] Add tests for message validation and error paths.
+- [x] Add smoke test checklist updates.
 
 ## Milestone 2: Storage Explorer Read Path
-- [ ] Add storage scope switcher in existing UI shell.
-- [ ] Implement localStorage/sessionStorage read and pagination parity.
-- [ ] Add search/filter parity for storage views.
-- [ ] Add tests for storage view filtering and grouping logic.
+- [x] Add storage scope switcher in existing UI shell.
+- [x] Implement localStorage/sessionStorage read and pagination parity.
+- [x] Add search/filter parity for storage views.
+- [x] Add tests for storage view filtering and grouping logic.
 
 ## Milestone 3: Storage CRUD + Import/Export
 - [ ] Implement create/edit/delete for storage keys.
@@ -39,7 +39,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [ ] Add tests for policy evaluation and command routing.
 
 ## Continuous Quality Checks
-- [ ] `npm run lint`
-- [ ] `npm run test`
-- [ ] `npm run build`
+- [x] `npm run lint`
+- [x] `npm run test`
+- [x] `npm run build`
 - [ ] Manual smoke test pass on extension side panel.

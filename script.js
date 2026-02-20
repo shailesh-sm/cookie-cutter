@@ -1,3 +1,22 @@
+import { getAllCookies, queryActiveTab } from './app/chrome-api.js';
+import {
+    canEditCurrentDomain,
+    isCookieInCurrentDomain,
+    parseCurrentDomainContext,
+    suggestDomainForCookie
+} from './app/domain-context.js';
+import {
+    deriveCookieUrl,
+    filterCookiesForActiveView,
+    getCookieStorageKey,
+    groupCookiesByDomain as groupCookiesByDomainUtil,
+    parseDateToUnixSeconds as parseDateToUnixSecondsUtil,
+    sortCookiesByPinned
+} from './app/cookie-data.js';
+import { getPageSlice, getTotalPages as getTotalPagesUtil } from './app/pagination.js';
+import { loadPinnedCookiesFromStorage, savePinnedCookiesToStorage } from './app/pinned-cookies-store.js';
+import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
+
 document.addEventListener('DOMContentLoaded', function() {
     // --- Const Declarations ---
     const currentDomainTab = document.getElementById('current-domain-tab');
@@ -13,10 +32,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchResultsInfo = document.getElementById('search-results-info');
     const currentPrevPageBtn = document.getElementById('current-prev-page');
     const currentNextPageBtn = document.getElementById('current-next-page');
-    const currentPageInfo = document.getElementById('current-page-info');
     const allPrevPageBtn = document.getElementById('all-prev-page');
     const allNextPageBtn = document.getElementById('all-next-page');
-    const allPageInfo = document.getElementById('all-page-info');
 
     // Feature 2 Consts
     const addCookieBtn = document.getElementById('add-cookie-btn');
@@ -35,9 +52,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const cancelCookieModalBtn = document.getElementById('cancel-cookie-modal-btn');
     const cookieForm = document.getElementById('cookie-form');
     const cookieFormError = document.getElementById('cookie-form-error');
-    const cookieFormOriginalName = document.getElementById('cookie-form-original-name'); // Keep for potential future use
-    const cookieFormOriginalDomain = document.getElementById('cookie-form-original-domain'); // Keep for potential future use
-    const cookieFormOriginalPath = document.getElementById('cookie-form-original-path'); // Keep for potential future use
     const cookieFormStoreId = document.getElementById('cookie-form-storeId');
     const cookieFormName = document.getElementById('cookie-form-name');
     const cookieFormValue = document.getElementById('cookie-form-value');
@@ -71,6 +85,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Initialization ---
     loadPinnedCookies();
     getCurrentTabInfo(); // Fetches tab info, then cookies, then filters/renders
+    setupActiveTabRefreshListeners(() => {
+        getCurrentTabInfo();
+    });
 
     // --- Event Listeners ---
     currentDomainTab.addEventListener('click', () => {
@@ -166,47 +183,37 @@ document.addEventListener('DOMContentLoaded', function() {
         updateSearchPlaceholder();
     }
 
-    function getCurrentTabInfo() {
-        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-            let domain = 'N/A';
-            if (tabs.length > 0 && tabs[0].url) {
-                currentTabUrl = tabs[0].url;
-                try {
-                    const url = new URL(currentTabUrl);
-                    if (url.protocol === 'chrome:' || url.protocol === 'about:') {
-                        domain = url.protocol.replace(':', '');
-                    } else if (url.hostname) {
-                        domain = url.hostname;
-                    } else {
-                        domain = 'Local File';
-                    }
-                } catch (e) {
-                    console.warn("Could not parse URL:", currentTabUrl, e);
-                    if (currentTabUrl.startsWith('file:')) {
-                        domain = 'Local File';
-                    } else {
-                        domain = 'Invalid URL';
-                    }
-                }
-            } else if (tabs.length > 0 && !tabs[0].url) {
-               domain = 'Empty Tab';
-            }
+    async function getCurrentTabInfo() {
+        let domain = 'N/A';
+        try {
+            const tab = await queryActiveTab();
+            const context = parseCurrentDomainContext(tab);
+            domain = context.domain;
+            currentTabUrl = context.tabUrl;
+        } catch (error) {
+            console.error("Failed to query active tab:", error);
+            domain = 'N/A';
+            currentTabUrl = '';
+        }
 
-            currentDomain = domain;
-            // Add Cookie button might depend on having a valid domain
-            if(addCookieBtn) addCookieBtn.disabled = !currentDomain || ['chrome', 'about', 'Invalid URL', 'Empty Tab', 'N/A', 'Local File'].includes(currentDomain);
-            fetchCookies();
-        });
+        currentDomain = domain;
+        // Add Cookie button might depend on having a valid domain
+        if(addCookieBtn) addCookieBtn.disabled = !canEditCurrentDomain(currentDomain);
+        fetchCookies();
     }
 
-    function fetchCookies() {
+    async function fetchCookies() {
         if(currentDomainCookiesContainer) currentDomainCookiesContainer.innerHTML = '<div class="loading">Loading cookies...</div>';
         if(allDomainsCookiesContainer) allDomainsCookiesContainer.innerHTML = '<div class="loading">Loading cookies...</div>';
 
-        chrome.cookies.getAll({}, (cookies) => {
-            allCookiesMaster = cookies || [];
+        try {
+            allCookiesMaster = await getAllCookies();
             filterAndRender();
-        });
+        } catch (error) {
+            console.error("Failed to fetch cookies:", error);
+            allCookiesMaster = [];
+            filterAndRender();
+        }
     }
 
      function filterAndRender() {
@@ -216,30 +223,15 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function filterCookies() {
-        const searchTerm = searchInput.value.toLowerCase().trim();
-        let results = [];
-        let searchApplied = searchTerm !== '';
+        const searchTerm = searchInput.value;
+        const searchApplied = searchTerm.trim() !== '';
 
-        if (activeTab === 'current') {
-            results = allCookiesMaster.filter(cookie => {
-                // Ensure cookie.domain exists before calling includes
-                const domainMatch = currentDomain && cookie.domain && cookie.domain.includes(currentDomain);
-                if (!domainMatch) return false;
-                return !searchApplied || cookie.name.toLowerCase().includes(searchTerm);
-            });
-        } else {
-            if (searchApplied) {
-                results = allCookiesMaster.filter(cookie =>
-                    cookie.name.toLowerCase().includes(searchTerm) ||
-                    cookie.value.toLowerCase().includes(searchTerm) ||
-                    (cookie.domain && cookie.domain.toLowerCase().includes(searchTerm)) // Check domain exists
-                );
-            } else {
-                results = [...allCookiesMaster];
-            }
-        }
-
-        filteredCookies = results;
+        filteredCookies = filterCookiesForActiveView({
+            cookies: allCookiesMaster,
+            activeTab,
+            currentDomain,
+            searchTerm
+        });
 
         if (searchResultsInfo) {
             if (searchApplied) {
@@ -285,15 +277,13 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!allDomainsCookiesContainer) return;
         const sortedAllCookies = sortCookies(filteredCookies);
 
-        const totalPages = getTotalPages(sortedAllCookies.length);
-        if (allDomainsCurrentPage > totalPages) allDomainsCurrentPage = totalPages;
-        if (allDomainsCurrentPage < 1) allDomainsCurrentPage = 1;
-
-        const startIndex = (allDomainsCurrentPage - 1) * cookiesPerPage;
-        const endIndex = Math.min(startIndex + cookiesPerPage, sortedAllCookies.length);
-        const pageItems = sortedAllCookies.slice(startIndex, endIndex);
+        const pageSlice = getPageSlice(sortedAllCookies, allDomainsCurrentPage, cookiesPerPage);
+        allDomainsCurrentPage = pageSlice.currentPage;
+        const totalPages = pageSlice.totalPages;
+        const pageItems = pageSlice.items;
 
         const domainGroups = groupCookiesByDomain(pageItems);
+        const fullDomainGroups = groupCookiesByDomain(sortedAllCookies);
 
         allDomainsCookiesContainer.innerHTML = '';
 
@@ -312,7 +302,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const domainHeader = document.createElement('div');
             domainHeader.className = 'domain-header';
             // Get total count for this domain from the *full* sorted list, not just the page items
-            const fullDomainGroup = groupCookiesByDomain(sortedAllCookies)[domain] || [];
+            const fullDomainGroup = fullDomainGroups[domain] || [];
             domainHeader.innerHTML = `
                 <span>${escapeHtml(domain)}</span>
                 <span>(${fullDomainGroup.length} cookies)</span>
@@ -358,7 +348,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function createCookieElement(cookie) {
         if (!cookie) return null; // Basic safety check
 
-        const cookieKey = `${cookie.domain}:${cookie.name}`;
+        const cookieKey = getCookieStorageKey(cookie);
         const isPinned = pinnedCookies[cookieKey] || false;
 
         const cookieItem = document.createElement('div');
@@ -382,7 +372,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                    expirationText = new Date(cookie.expirationDate * 1000).toLocaleString();
                 }
-            } catch (e) {
+            } catch {
                 expirationText = 'Invalid Date';
             }
         }
@@ -525,60 +515,34 @@ document.addEventListener('DOMContentLoaded', function() {
         prevBtn.disabled = currentPage <= 1;
         nextBtn.disabled = currentPage >= totalPages || totalPages <= 1;
 
-        const paginationContainer = document.getElementById(`${type}-domain-pagination`);
+        const paginationContainerId = type === 'all' ? 'all-domains-pagination' : `${type}-domain-pagination`;
+        const paginationContainer = document.getElementById(paginationContainerId);
         if (paginationContainer) {
             paginationContainer.style.display = totalPages > 1 ? 'flex' : 'none';
         }
     }
 
     function getTotalPages(itemCount) {
-        return Math.max(1, Math.ceil(itemCount / cookiesPerPage));
+        return getTotalPagesUtil(itemCount, cookiesPerPage);
     }
 
     function getCurrentDomainPaginatedItems() {
-        const totalPages = getTotalPages(filteredCookies.length);
-        if (currentDomainCurrentPage > totalPages) currentDomainCurrentPage = totalPages;
-        if (currentDomainCurrentPage < 1) currentDomainCurrentPage = 1;
-
-        const startIndex = (currentDomainCurrentPage - 1) * cookiesPerPage;
-        const endIndex = Math.min(startIndex + cookiesPerPage, filteredCookies.length);
-        return filteredCookies.slice(startIndex, endIndex);
+        const pageSlice = getPageSlice(filteredCookies, currentDomainCurrentPage, cookiesPerPage);
+        currentDomainCurrentPage = pageSlice.currentPage;
+        return pageSlice.items;
     }
 
     function sortCookies(cookiesToSort) {
-        return cookiesToSort.sort((a, b) => {
-            const aKey = `${a.domain}:${a.name}`;
-            const bKey = `${b.domain}:${b.name}`;
-            const aIsPinned = pinnedCookies[aKey] || false;
-            const bIsPinned = pinnedCookies[bKey] || false;
-
-            if (aIsPinned && !bIsPinned) return -1;
-            if (!aIsPinned && bIsPinned) return 1;
-
-            // Ensure domain exists before comparing
-            const domainA = a.domain || '';
-            const domainB = b.domain || '';
-            const domainCompare = domainA.localeCompare(domainB);
-            if (domainCompare !== 0) return domainCompare;
-
-            return a.name.localeCompare(b.name);
-        });
+        return sortCookiesByPinned(cookiesToSort, pinnedCookies);
     }
 
     function groupCookiesByDomain(cookiesToGroup) {
-        return cookiesToGroup.reduce((acc, cookie) => {
-            const domain = cookie.domain || 'Unknown Domain';
-            if (!acc[domain]) {
-                acc[domain] = [];
-            }
-            acc[domain].push(cookie);
-            return acc;
-        }, {});
+        return groupCookiesByDomainUtil(cookiesToGroup);
     }
 
     function togglePinCookie(cookie) {
         if (!cookie || !cookie.domain || !cookie.name) return;
-        const key = `${cookie.domain}:${cookie.name}`;
+        const key = getCookieStorageKey(cookie);
         if (pinnedCookies[key]) {
             delete pinnedCookies[key];
         } else {
@@ -589,21 +553,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadPinnedCookies() {
-        try {
-            const saved = localStorage.getItem('pinnedCookies');
-            pinnedCookies = saved ? JSON.parse(saved) : {};
-        } catch (e) {
-            console.error('Error loading pinned cookies:', e);
-            pinnedCookies = {};
-        }
+        pinnedCookies = loadPinnedCookiesFromStorage('pinnedCookies');
     }
 
     function savePinnedCookies() {
-        try {
-            localStorage.setItem('pinnedCookies', JSON.stringify(pinnedCookies));
-        } catch (e) {
-            console.error('Error saving pinned cookies:', e);
-        }
+        savePinnedCookiesToStorage(pinnedCookies, 'pinnedCookies');
     }
 
     function copyToClipboard(text, message) {
@@ -650,33 +604,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // --- Feature 2 Helper Functions ---
     function deriveUrl(cookie) {
-        if (!cookie || !cookie.domain) {
-            throw new Error("Cannot derive URL without cookie domain.");
-        }
-        const scheme = cookie.secure ? 'https://' : 'http://';
-        const cleanDomain = cookie.domain.startsWith('.') ? cookie.domain.substring(1) : cookie.domain;
-        const cleanPath = cookie.path && cookie.path.startsWith('/') ? cookie.path : '/' + (cookie.path || '');
-        // Basic validation to prevent obviously invalid URLs like http://http://...
-        if (cleanDomain.includes('://')) {
-            throw new Error(`Invalid domain format for URL derivation: ${cookie.domain}`);
-        }
-        return scheme + cleanDomain + cleanPath;
+        return deriveCookieUrl(cookie);
     }
 
    function parseDateToUnixSeconds(dateString) {
-        if (!dateString) {
-            return null;
-        }
-        try {
-            const date = new Date(dateString);
-            if (isNaN(date.getTime())) { // Check if date is valid
-               return 'invalid';
-            }
-            return Math.floor(date.getTime() / 1000);
-        } catch (e) {
-            console.error("Error parsing date:", dateString, e);
-            return 'invalid';
-        }
+        return parseDateToUnixSecondsUtil(dateString);
    }
 
     // --- Feature 2 Cookie Modal Functions ---
@@ -732,8 +664,8 @@ document.addEventListener('DOMContentLoaded', function() {
         cookieModalTitle.textContent = 'Add New Cookie';
         cookieForm.reset();
         cookieFormStoreId.value = '';
-        if (currentDomain && !['chrome', 'about', 'Invalid URL', 'Empty Tab', 'N/A', 'Local File'].includes(currentDomain)) {
-            cookieFormDomain.value = currentDomain.startsWith('.') ? currentDomain : '.' + currentDomain; // Suggest leading dot
+        if (canEditCurrentDomain(currentDomain)) {
+            cookieFormDomain.value = suggestDomainForCookie(currentDomain); // Suggest leading dot
             cookieFormPath.value = '/';
         } else {
              cookieFormDomain.value = '';
@@ -766,8 +698,8 @@ document.addEventListener('DOMContentLoaded', function() {
               return;
           }
           if (!cookieDetails.domain) {
-              if (currentDomain && !['chrome', 'about', 'Invalid URL', 'Empty Tab', 'N/A', 'Local File'].includes(currentDomain)) {
-                   cookieDetails.domain = currentDomain.startsWith('.') ? currentDomain : '.' + currentDomain;
+              if (canEditCurrentDomain(currentDomain)) {
+                   cookieDetails.domain = suggestDomainForCookie(currentDomain);
                    cookieFormDomain.value = cookieDetails.domain;
               } else {
                    cookieFormError.textContent = 'Cookie domain is required.';
@@ -846,7 +778,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else {
                 console.log("Cookie removed successfully:", removedDetails);
                 showCopiedMessage(`Cookie "${removedDetails.name}" deleted.`);
-                const key = `${cookie.domain}:${cookie.name}`;
+                const key = getCookieStorageKey(cookie);
                 if (pinnedCookies[key]) {
                     delete pinnedCookies[key];
                     savePinnedCookies();
@@ -874,7 +806,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 message = `Delete all ${cookiesToDelete.length} session cookies within the current filter?`;
                 break;
             case 'nonpinned':
-                cookiesToDelete = targetList.filter(c => !pinnedCookies[`${c.domain}:${c.name}`]);
+                cookiesToDelete = targetList.filter(c => !pinnedCookies[getCookieStorageKey(c)]);
                 message = `Delete all ${cookiesToDelete.length} non-pinned cookies within the current filter?`;
                 break;
             default: return;
@@ -902,7 +834,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }).then(details => {
                 if (details !== null) {
                     successCount++;
-                     const key = `${cookie.domain}:${cookie.name}`;
+                     const key = getCookieStorageKey(cookie);
                      if (pinnedCookies[key]) {
                          delete pinnedCookies[key];
                          pinnedChanged = true;
@@ -935,22 +867,18 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Feature 2 Import/Export Functions ---
     function handleExport(type) {
         let cookiesToExport = [];
-        let filename = 'cookies.json';
 
         switch (type) {
             case 'all':
                 cookiesToExport = [...allCookiesMaster];
-                filename = 'all_cookies.json';
                 break;
             case 'filtered':
                 cookiesToExport = [...filteredCookies];
-                filename = 'filtered_cookies.json';
                 break;
             case 'domain':
                 cookiesToExport = allCookiesMaster.filter(cookie =>
-                    currentDomain && cookie.domain && cookie.domain.includes(currentDomain)
+                    isCookieInCurrentDomain(cookie, currentDomain)
                 );
-                 filename = `${currentDomain}_cookies.json`.replace(/[^a-z0-9_.-]/gi, '_'); // Sanitize filename
                 break;
             default: return;
         }

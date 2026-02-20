@@ -34,7 +34,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 
 ## Milestone 6: Governance + Power Features
 - [x] Add policy checks (secure/httpOnly/sameSite).
-- [ ] Add masking/redaction mode.
+- [x] Add masking/redaction mode.
 - [ ] Add command palette and shortcut bindings.
 - [ ] Add tests for policy evaluation and command routing.
 

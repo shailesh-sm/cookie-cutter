@@ -57,6 +57,7 @@ import {
     parseProfileImportPayload
 } from './app/profile-schema.js';
 import { evaluateCookiePolicies } from './app/policy-checks.js';
+import { loadRedactionMode, redactValue, saveRedactionMode } from './app/redaction.js';
 import { setupActiveTabRefreshListeners } from './app/tab-refresh.js';
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -90,6 +91,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const deleteSessionFilteredBtn = document.getElementById('delete-session-filtered-btn');
     const deleteNonPinnedFilteredBtn = document.getElementById('delete-nonpinned-filtered-btn');
     const restoreSnapshotBtn = document.getElementById('restore-snapshot-btn');
+    const toggleRedactionBtn = document.getElementById('toggle-redaction-btn');
     const saveProfileBtn = document.getElementById('save-profile-btn');
     const compareProfileBtn = document.getElementById('compare-profile-btn');
     const exportProfileBtn = document.getElementById('export-profile-btn');
@@ -180,10 +182,12 @@ document.addEventListener('DOMContentLoaded', function() {
     let pendingBulkDeletePhrase = '';
     let profileDiffCurrentState = null;
     let activeImportMode = 'scope';
+    let redactionEnabled = loadRedactionMode(localStorage);
 
     // --- Initialization ---
     loadPinnedCookies();
     setActiveScope('cookies', false);
+    updateRedactionButton();
     getCurrentTabInfo(); // Fetches tab info, then cookies, then filters/renders
     setupActiveTabRefreshListeners(() => {
         getCurrentTabInfo();
@@ -264,6 +268,7 @@ document.addEventListener('DOMContentLoaded', function() {
         handleBulkDelete('nonpinned');
     });
     if(restoreSnapshotBtn) restoreSnapshotBtn.addEventListener('click', handleRestoreSnapshot);
+    if(toggleRedactionBtn) toggleRedactionBtn.addEventListener('click', toggleRedactionMode);
     if(saveProfileBtn) saveProfileBtn.addEventListener('click', handleSaveProfile);
     if(compareProfileBtn) compareProfileBtn.addEventListener('click', showProfileDiffModal);
     if(exportProfileBtn) exportProfileBtn.addEventListener('click', handleExportProfile);
@@ -721,6 +726,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const storageInner = document.createElement('div');
         storageInner.className = 'cookie-inner';
+        const storageValueDisplay = getDisplayValue(entry.value);
+        const storageValueTitle = redactionEnabled ? 'Value is masked. Click to copy actual value' : 'Click to copy value';
         storageInner.innerHTML = `
             <div class="cookie-header">
                 <div class="cookie-name-container">
@@ -731,7 +738,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <div><strong>Scope:</strong> ${escapeHtml(activeScope)}</div>
                 <div><strong>Origin:</strong> ${escapeHtml(currentDomain || 'Unknown')}</div>
             </div>
-            <div class="cookie-value" title="Click to copy value">${escapeHtml(entry.value)}</div>
+            <div class="cookie-value" title="${escapeHtml(storageValueTitle)}">${escapeHtml(storageValueDisplay)}</div>
         `;
         storageItem.appendChild(storageInner);
 
@@ -822,6 +829,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const policyDetails = hasPolicyWarnings
             ? policyWarnings.map((warning) => warning.message).join(' ')
             : 'No policy warnings.';
+        const cookieValueDisplay = getDisplayValue(cookie.value);
+        const cookieValueTitle = redactionEnabled ? 'Value is masked. Click to copy actual value' : 'Click to copy value';
 
         cookieInner.innerHTML = `
             <div class="cookie-header">
@@ -848,7 +857,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     </span>
                 </div>
             </div>
-            <div class="cookie-value" title="Click to copy value">${escapeHtml(cookie.value)}</div>
+            <div class="cookie-value" title="${escapeHtml(cookieValueTitle)}">${escapeHtml(cookieValueDisplay)}</div>
         `;
 
         cookieItem.appendChild(cookieInner);
@@ -907,6 +916,23 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Helper Functions ---
+    function updateRedactionButton() {
+        if (!toggleRedactionBtn) return;
+        toggleRedactionBtn.innerHTML = `<i class="fas fa-user-secret"></i> Mask: ${redactionEnabled ? 'On' : 'Off'}`;
+    }
+
+    function toggleRedactionMode() {
+        redactionEnabled = !redactionEnabled;
+        saveRedactionMode(localStorage, redactionEnabled);
+        updateRedactionButton();
+        filterAndRender();
+        showCopiedMessage(`Value masking ${redactionEnabled ? 'enabled' : 'disabled'}.`);
+    }
+
+    function getDisplayValue(value) {
+        return redactValue(value, redactionEnabled);
+    }
+
     function updateSearchPlaceholder() {
         if (!searchInput) return;
         if (!isCookieScope()) {

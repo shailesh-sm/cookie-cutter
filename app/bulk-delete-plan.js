@@ -65,10 +65,26 @@ export function createBulkDeletePlan(options) {
 }
 
 /**
+ * @param {{ targetCount: number }} plan
+ * @returns {string}
+ */
+export function createBulkDeleteConfirmationPhrase(plan) {
+  return `DELETE ${Math.max(0, Number(plan.targetCount) || 0)}`;
+}
+
+/**
+ * @param {string} value
+ * @param {string} expected
+ * @returns {boolean}
+ */
+export function isBulkDeleteConfirmationValid(value, expected) {
+  return value.trim() === expected;
+}
+
+/**
  * @param {chrome.cookies.Cookie} cookie
  * @param {Record<string, boolean>} pinnedCookies
  */
 function isPinnedCookie(cookie, pinnedCookies) {
   return Boolean(pinnedCookies[getCookieStorageKey(cookie)]);
 }
-

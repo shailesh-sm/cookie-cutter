@@ -645,11 +645,11 @@ html, body {
   }
 
   /* Modal Form Styles */
-  #cookie-form .form-group, #storage-form .form-group, #import-modal p, #import-modal textarea {
+  #cookie-form .form-group, #storage-form .form-group, #import-modal p, #import-modal textarea, #bulk-delete-modal .form-group {
     margin-bottom: 15px;
   }
 
-  #cookie-form label, #storage-form label, #import-modal p {
+  #cookie-form label, #storage-form label, #import-modal p, #bulk-delete-modal label {
     display: block;
     margin-bottom: 5px;
     font-weight: 500;
@@ -663,7 +663,8 @@ html, body {
   #cookie-form select,
   #storage-form input[type="text"],
   #storage-form textarea,
-  #import-modal textarea {
+  #import-modal textarea,
+  #bulk-delete-modal input[type="text"] {
     width: 100%;
     padding: 10px;
     border: 1px solid var(--border-color);
@@ -679,7 +680,8 @@ html, body {
   #cookie-form select:focus,
   #storage-form input[type="text"]:focus,
   #storage-form textarea:focus,
-  #import-modal textarea:focus {
+  #import-modal textarea:focus,
+  #bulk-delete-modal input[type="text"]:focus {
       border-color: var(--primary-color);
       box-shadow: 0 0 0 3px rgba(74, 85, 229, 0.1);
       outline: none;

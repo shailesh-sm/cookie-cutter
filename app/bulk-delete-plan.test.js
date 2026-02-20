@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BULK_DELETE_TYPE, createBulkDeletePlan } from './bulk-delete-plan.js';
+import {
+  BULK_DELETE_TYPE,
+  createBulkDeleteConfirmationPhrase,
+  createBulkDeletePlan,
+  isBulkDeleteConfirmationValid
+} from './bulk-delete-plan.js';
 
 function makeCookie(name, domain, expirationDate) {
   return /** @type {chrome.cookies.Cookie} */ ({
@@ -75,11 +80,19 @@ describe('bulk-delete-plan', () => {
   it('throws for unsupported plan type', () => {
     expect(() =>
       createBulkDeletePlan({
-        type: /** @type {'filtered'} */ ('bad-type'),
+        type: /** @type {'filtered' | 'session' | 'nonpinned'} */ (/** @type {unknown} */ ('bad-type')),
         cookies: [],
         pinnedCookies: {}
       })
     ).toThrow('Unsupported bulk delete type.');
   });
-});
 
+  it('builds confirmation phrase from delete count', () => {
+    expect(createBulkDeleteConfirmationPhrase({ targetCount: 8 })).toBe('DELETE 8');
+  });
+
+  it('validates confirmation phrase', () => {
+    expect(isBulkDeleteConfirmationValid('DELETE 8', 'DELETE 8')).toBe(true);
+    expect(isBulkDeleteConfirmationValid(' delete 8 ', 'DELETE 8')).toBe(false);
+  });
+});

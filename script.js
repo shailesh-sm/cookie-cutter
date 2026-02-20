@@ -13,7 +13,12 @@ import {
     parseDateToUnixSeconds as parseDateToUnixSecondsUtil,
     sortCookiesByPinned
 } from './app/cookie-data.js';
-import { BULK_DELETE_TYPE, createBulkDeletePlan } from './app/bulk-delete-plan.js';
+import {
+    BULK_DELETE_TYPE,
+    createBulkDeleteConfirmationPhrase,
+    createBulkDeletePlan,
+    isBulkDeleteConfirmationValid
+} from './app/bulk-delete-plan.js';
 import { createCookieImportPlan, mapCookiesForExport } from './app/cookie-transfer.js';
 import {
     ensureStorageBridgeReady,
@@ -117,6 +122,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const bulkDeleteSummary = document.getElementById('bulk-delete-summary');
     const bulkDeletePreviewMeta = document.getElementById('bulk-delete-preview-meta');
     const bulkDeletePreviewList = document.getElementById('bulk-delete-preview-list');
+    const bulkDeleteConfirmationPhrase = document.getElementById('bulk-delete-confirmation-phrase');
+    const bulkDeleteConfirmInput = document.getElementById('bulk-delete-confirm-input');
     const bulkDeleteError = document.getElementById('bulk-delete-error');
 
 
@@ -138,6 +145,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let activeTab = 'current';
     let activeScope = 'cookies';
     let pendingBulkDeletePlan = null;
+    let pendingBulkDeletePhrase = '';
 
     // --- Initialization ---
     loadPinnedCookies();
@@ -236,6 +244,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if(closeBulkDeleteModalBtn) closeBulkDeleteModalBtn.addEventListener('click', hideBulkDeleteModal);
     if(cancelBulkDeleteModalBtn) cancelBulkDeleteModalBtn.addEventListener('click', hideBulkDeleteModal);
     if(confirmBulkDeleteModalBtn) confirmBulkDeleteModalBtn.addEventListener('click', confirmBulkDeleteFromModal);
+    if(bulkDeleteConfirmInput) bulkDeleteConfirmInput.addEventListener('input', updateBulkDeleteConfirmState);
 
      // Import Modal
      if(closeImportModalBtn) closeImportModalBtn.addEventListener('click', hideImportModal);
@@ -1351,6 +1360,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function showBulkDeleteModal(plan) {
         if (!bulkDeleteModal) return;
+        pendingBulkDeletePhrase = createBulkDeleteConfirmationPhrase(plan);
+
         if (bulkDeleteModalTitle) {
             bulkDeleteModalTitle.textContent = plan.title;
         }
@@ -1372,8 +1383,14 @@ document.addEventListener('DOMContentLoaded', function() {
             bulkDeleteError.textContent = '';
         }
         if (confirmBulkDeleteModalBtn) {
-            confirmBulkDeleteModalBtn.disabled = false;
             confirmBulkDeleteModalBtn.textContent = 'Delete Cookies';
+        }
+        if (bulkDeleteConfirmationPhrase) {
+            bulkDeleteConfirmationPhrase.textContent = `Type "${pendingBulkDeletePhrase}" to confirm:`;
+        }
+        if (bulkDeleteConfirmInput) {
+            bulkDeleteConfirmInput.value = '';
+            bulkDeleteConfirmInput.disabled = false;
         }
         if (bulkDeletePreviewList) {
             bulkDeletePreviewList.innerHTML = '';
@@ -1396,15 +1413,30 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         bulkDeleteModal.style.display = 'block';
+        updateBulkDeleteConfirmState();
     }
 
     function hideBulkDeleteModal() {
         if (!bulkDeleteModal) return;
         bulkDeleteModal.style.display = 'none';
         pendingBulkDeletePlan = null;
+        pendingBulkDeletePhrase = '';
+        if (bulkDeleteConfirmInput) {
+            bulkDeleteConfirmInput.value = '';
+            bulkDeleteConfirmInput.disabled = false;
+        }
         if (bulkDeleteError) {
             bulkDeleteError.textContent = '';
         }
+    }
+
+    function updateBulkDeleteConfirmState() {
+        if (!confirmBulkDeleteModalBtn) return;
+        const inputValue = bulkDeleteConfirmInput ? bulkDeleteConfirmInput.value : '';
+        const canConfirm =
+            Boolean(pendingBulkDeletePhrase) &&
+            isBulkDeleteConfirmationValid(inputValue, pendingBulkDeletePhrase);
+        confirmBulkDeleteModalBtn.disabled = !canConfirm;
     }
 
     async function confirmBulkDeleteFromModal() {
@@ -1413,9 +1445,23 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
+        if (!isBulkDeleteConfirmationValid(
+            bulkDeleteConfirmInput ? bulkDeleteConfirmInput.value : '',
+            pendingBulkDeletePhrase
+        )) {
+            if (bulkDeleteError) {
+                bulkDeleteError.textContent = `Type "${pendingBulkDeletePhrase}" to confirm deletion.`;
+            }
+            updateBulkDeleteConfirmState();
+            return;
+        }
+
         if (confirmBulkDeleteModalBtn) {
             confirmBulkDeleteModalBtn.disabled = true;
             confirmBulkDeleteModalBtn.textContent = 'Deleting...';
+        }
+        if (bulkDeleteConfirmInput) {
+            bulkDeleteConfirmInput.disabled = true;
         }
 
         const planToExecute = pendingBulkDeletePlan;
@@ -1427,10 +1473,13 @@ document.addEventListener('DOMContentLoaded', function() {
             if (bulkDeleteError) {
                 bulkDeleteError.textContent = error instanceof Error ? error.message : 'Failed to delete cookies.';
             }
+            if (bulkDeleteConfirmInput) {
+                bulkDeleteConfirmInput.disabled = false;
+            }
             if (confirmBulkDeleteModalBtn) {
-                confirmBulkDeleteModalBtn.disabled = false;
                 confirmBulkDeleteModalBtn.textContent = 'Delete Cookies';
             }
+            updateBulkDeleteConfirmState();
         }
     }
 

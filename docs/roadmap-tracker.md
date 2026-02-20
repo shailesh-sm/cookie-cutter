@@ -22,7 +22,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 
 ## Milestone 4: Safe Destructive Ops
 - [x] Add bulk delete dry-run summary modal.
-- [ ] Add typed confirmation for high-impact actions.
+- [x] Add typed confirmation for high-impact actions.
 - [ ] Implement snapshot/restore path.
 - [ ] Add tests for snapshot creation/apply/rollback.
 

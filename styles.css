@@ -564,10 +564,13 @@ html, body {
     align-items: center;
     padding: 10px 15px;
     background-color: var(--header-color);
-    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
     gap: 8px;
     min-height: 51px;
     flex-shrink: 0; /* Prevent pagination from shrinking */
+    position: sticky;
+    top: 0;
+    z-index: 5;
   }
 
   .page-btn {

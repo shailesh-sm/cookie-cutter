@@ -10,6 +10,7 @@ import {
 
 function setupChromeMock({
   sendMessageImpl,
+  manifestContentScripts = [{ js: ['content-script.js'] }],
   executeScriptImpl = (_options, callback) => {
     globalThis.chrome.runtime.lastError = null;
     callback();
@@ -17,7 +18,10 @@ function setupChromeMock({
 }) {
   globalThis.chrome = {
     runtime: {
-      lastError: null
+      lastError: null,
+      getManifest: vi.fn(() => ({
+        content_scripts: manifestContentScripts
+      }))
     },
     tabs: {
       sendMessage: vi.fn((tabId, message, callback) => {
@@ -80,6 +84,38 @@ describe('storage-bridge', () => {
     await ensureStorageBridgeReady(123);
 
     expect(globalThis.chrome.scripting.executeScript).toHaveBeenCalledTimes(1);
+    expect(globalThis.chrome.scripting.executeScript.mock.calls[0][0]).toEqual({
+      target: { tabId: 123 },
+      files: ['content-script.js']
+    });
+  });
+
+  it('injects built content-script loader path when present in manifest', async () => {
+    let pingCount = 0;
+
+    setupChromeMock({
+      manifestContentScripts: [{ js: ['assets/content-script.js-loader-abc.js'] }],
+      sendMessageImpl: (_tabId, message, callback) => {
+        if (message.action === 'storage.ping') {
+          pingCount += 1;
+          if (pingCount === 1) {
+            globalThis.chrome.runtime.lastError = { message: 'No listener' };
+            callback(undefined);
+            return;
+          }
+        }
+
+        globalThis.chrome.runtime.lastError = null;
+        callback({ channel: 'cookie-snatcher-storage-v1', ok: true, data: { ready: true } });
+      }
+    });
+
+    await ensureStorageBridgeReady(123);
+
+    expect(globalThis.chrome.scripting.executeScript.mock.calls[0][0]).toEqual({
+      target: { tabId: 123 },
+      files: ['assets/content-script.js-loader-abc.js']
+    });
   });
 
   it('supports set/remove/clear helpers', async () => {

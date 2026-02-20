@@ -58,11 +58,12 @@ export async function clearStorageEntries(tabId, storageArea) {
  * @param {number} tabId
  */
 async function injectStorageBridge(tabId) {
+  const scriptPath = resolveStorageBridgeScriptPath();
   return new Promise((resolve, reject) => {
     chrome.scripting.executeScript(
       {
         target: { tabId },
-        files: ['content-script.js']
+        files: [scriptPath]
       },
       () => {
         const runtimeError = chrome.runtime.lastError;
@@ -75,6 +76,22 @@ async function injectStorageBridge(tabId) {
       }
     );
   });
+}
+
+function resolveStorageBridgeScriptPath() {
+  const manifest = chrome.runtime && typeof chrome.runtime.getManifest === 'function'
+    ? chrome.runtime.getManifest()
+    : null;
+
+  if (manifest && Array.isArray(manifest.content_scripts)) {
+    const scriptEntries = manifest.content_scripts.flatMap((entry) => entry.js || []);
+    const scriptPath = scriptEntries.find((path) => typeof path === 'string' && path.includes('content-script'));
+    if (scriptPath) {
+      return scriptPath;
+    }
+  }
+
+  return 'content-script.js';
 }
 
 /**

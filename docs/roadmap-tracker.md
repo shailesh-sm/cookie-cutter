@@ -27,7 +27,7 @@ Use this checklist to track delivery status for each roadmap milestone.
 - [x] Add tests for snapshot creation/apply/rollback.
 
 ## Milestone 5: Profiles + Diffs
-- [ ] Implement profile model and persistence.
+- [x] Implement profile model and persistence.
 - [ ] Add profile diff engine and UI rendering.
 - [ ] Add versioned schema handling for profile import/export.
 - [ ] Add tests for diff and schema migration utilities.

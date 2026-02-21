@@ -7,6 +7,7 @@ Use this page as the starting point for extension documentation.
 - Feature-by-feature behavior and JSON examples: `docs/feature-reference.md`
 - Common issues and fixes: `docs/troubleshooting.md`
 - UI overhaul design brief/spec: `docs/ui-overhaul-design-spec.md`
+- UI wireframe execution brief (Figma-ready): `docs/ui-overhaul-wireframe-brief.md`
 
 ## For Contributors
 - Architecture, module map, workflows, and contribution checklist: `docs/developer-guide.md`

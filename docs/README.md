@@ -6,6 +6,7 @@ Use this page as the starting point for extension documentation.
 - Full usage guide: `docs/user-guide.md`
 - Feature-by-feature behavior and JSON examples: `docs/feature-reference.md`
 - Common issues and fixes: `docs/troubleshooting.md`
+- UI overhaul design brief/spec: `docs/ui-overhaul-design-spec.md`
 
 ## For Contributors
 - Architecture, module map, workflows, and contribution checklist: `docs/developer-guide.md`

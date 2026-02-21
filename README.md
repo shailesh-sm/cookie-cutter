@@ -55,6 +55,7 @@ npm run build
 - Feature reference (all features + payload formats): `docs/feature-reference.md`
 - Developer guide (architecture, module map, extension flows): `docs/developer-guide.md`
 - Troubleshooting: `docs/troubleshooting.md`
+- UI overhaul design spec: `docs/ui-overhaul-design-spec.md`
 - Documentation index: `docs/README.md`
 - Design system process: `docs/design-system.md`
 - Manual QA checklist: `docs/manual-smoke-checklist.md`
